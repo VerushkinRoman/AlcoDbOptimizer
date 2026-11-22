@@ -31,4 +31,3 @@ keys.properties
 *.pem
 /composeApp/backups/
 /composeApp/data/
-/gradle/wrapper/gradle-wrapper.properties

@@ -8,13 +8,18 @@ import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
+import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
+import com.alcodb.optimizer.feature_scan.domain.models.CacheProgress
 import com.alcodb.optimizer.feature_scan.domain.models.DeleteAllResult
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
 import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchCriteria
 import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchResult
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
+import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
+import com.alcodb.optimizer.common.domain.utils.getOrNull
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanProgressState
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -22,26 +27,42 @@ import kotlinx.coroutines.flow.flow
  * Фасад фичи сканирования: держит роли и делегирует им вызовы.
  * Собственной логики не содержит.
  */
-class ScanRepositoryImpl(
+internal class ScanRepositoryImpl(
     scanDataSource: ScanDataSource,
     firestoreDataSource: FirestoreDataSource,
     localStorageDataSource: LocalStorageDataSource,
+    private val cacheRepository: ScanCacheRepository,
     dispatchers: Dispatchers,
+    manifest: ManifestBuilder,
+    loader: DocumentLoader,
 ) : ScanRepository {
-    private val state = ScanStateStore(localStorageDataSource)
-    private val backups = BackupService(scanDataSource, dispatchers, state.json)
-    private val collections = CollectionsProvider(scanDataSource, localStorageDataSource, state.json)
-    private val runner = ScanRunner(
+    private val state = ScanStateStore()
+    private val backups = BackupService(
         scanDataSource = scanDataSource,
+        firestore = firestoreDataSource,
+        cache = cacheRepository,
+        projection = cacheRepository,
+        dispatchers = dispatchers,
+        json = state.json,
+    )
+    private val collections = CollectionsProvider(scanDataSource)
+    private val inactiveReader = InactiveUserReader(cache = cacheRepository, detector = InactiveUserDetector())
+    private val runner = ScanRunner(
+        cache = cacheRepository,
+        manifest = manifest,
+        loader = loader,
         firestoreDataSource = firestoreDataSource,
         localStorageDataSource = localStorageDataSource,
         dispatchers = dispatchers,
         state = state,
-        collections = collections,
-        detector = InactiveUserDetector(),
+        inactiveReader = inactiveReader,
     )
     private val deletion = UserDeletionService(
         scanDataSource = scanDataSource,
+        firestore = firestoreDataSource,
+        firestoreFields = firestoreDataSource,
+        cache = cacheRepository,
+        cacheMirror = cacheRepository,
         dispatchers = dispatchers,
         state = state,
         backups = backups,
@@ -49,6 +70,7 @@ class ScanRepositoryImpl(
     )
     private val registryCleanup = RegistryCleanupService(
         scanDataSource = scanDataSource,
+        cache = cacheRepository,
         dispatchers = dispatchers,
         collections = collections,
         backups = backups,
@@ -60,26 +82,57 @@ class ScanRepositoryImpl(
         collections = collections,
     )
     private val lostDataSearch = LostDataSearchService(
-        scanDataSource = scanDataSource,
-        firestoreDataSource = firestoreDataSource,
+        cache = cacheRepository,
         dispatchers = dispatchers,
-        collections = collections,
     )
 
     override fun getDeletionProgress(): Flow<Pair<Int, Int>> = state.deletionProgressFlow
 
     override fun getInactiveUsers(): Flow<Result<List<InactiveUser>, Error>> = flow {
-        val savedUsers = state.loadSavedUsers()
-        if (savedUsers.isNotEmpty()) {
-            state.inactiveUsers = savedUsers
-            emit(Result.Success(savedUsers))
+        when (val cached = inactiveReader.read()) {
+            is Result.Error -> emit(cached)
+            is Result.Success -> {
+                state.inactiveUsers = cached.data
+                emit(cached)
+            }
         }
         state.inactiveUsersFlow.collect { users ->
             emit(Result.Success(users))
         }
     }
 
-    override fun getScanProgress(): Flow<ScanProgressState> = state.progressFlow
+    override fun getScanProgress(): Flow<ScanProgressState> = flow {
+        while (true) {
+            val progress = cacheRepository.progress(0).getOrNull()
+            val maxReads = progress?.maxReads?.takeIf { it > 0 } ?: 1000
+            emit(
+                ScanProgressState(
+                    isScanning = progress?.state == CachePassState.Manifest ||
+                        progress?.state == CachePassState.Running,
+                    collectionsTotal = progress?.calendarsTotal ?: 0,
+                    collectionsProcessed = progress?.calendarsDone ?: 0,
+                    readsUsed = progress?.readsUsed ?: 0,
+                    maxReads = maxReads,
+                    lastScanDate = progress?.lastFullPassAt ?: 0L,
+                    canScanToday = (progress?.readsUsed ?: 0) < maxReads,
+                    isComplete = progress?.state == CachePassState.Complete ||
+                        progress?.state == CachePassState.CompleteWithErrors,
+                ),
+            )
+            delay(1_000)
+        }
+    }
+
+    override fun getCacheProgress(): Flow<CacheProgress> = flow {
+        while (true) {
+            emit(cacheRepository.progress(0).getOrNull() ?: CacheProgress())
+            delay(1_000)
+        }
+    }
+
+    override suspend fun retryFailed(): EmptyResult<Error> = cacheRepository.resetFailedToPending()
+
+    override suspend fun resetCache(): EmptyResult<Error> = cacheRepository.resetCache()
 
     override suspend fun startScan(maxReads: Int): EmptyResult<Error> = runner.startScan(maxReads)
 
@@ -123,6 +176,5 @@ class ScanRepositoryImpl(
 
     override suspend fun searchLostData(
         criteria: LostDataSearchCriteria,
-        maxReads: Int,
-    ): Result<LostDataSearchResult, Error> = lostDataSearch.searchLostData(criteria, maxReads)
+    ): Result<LostDataSearchResult, Error> = lostDataSearch.searchLostData(criteria)
 }

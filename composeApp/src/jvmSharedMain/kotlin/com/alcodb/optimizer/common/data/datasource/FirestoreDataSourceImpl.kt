@@ -7,6 +7,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.cloud.firestore.CollectionReference
+import com.google.cloud.firestore.DocumentReference
 import com.google.cloud.firestore.FieldValue
 import com.google.cloud.firestore.Firestore
 import com.google.cloud.firestore.FirestoreOptions
@@ -74,47 +75,101 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         }
 
     override suspend fun listDocuments(collection: String): Result<List<String>, Error> =
+        listDocumentsByPath(collection)
+
+    override suspend fun listDocumentsByPath(collectionPath: String): Result<List<String>, Error> =
         withContext(Dispatchers.IO) {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
-                Result.Success(firestore.collection(collection).listDocuments().map { it.id })
+                Result.Success(firestore.collection(collectionPath).listDocuments().map { it.id })
             } catch (_: Exception) {
                 Result.Error(DataError.ReadError)
             }
         }
 
+    override suspend fun listSubcollections(documentPath: String): Result<List<String>, Error> =
+        withContext(Dispatchers.IO) {
+            val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
+            try {
+                Result.Success(firestore.document(documentPath).listCollections().map { it.path })
+            } catch (_: Exception) {
+                Result.Error(DataError.ReadError)
+            }
+        }
+
+    override suspend fun getDocumentByPath(path: String): Result<Map<String, Any>?, Error> =
+        withContext(Dispatchers.IO) {
+            val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
+            try {
+                val snapshot = firestore.document(path).get().get(30, TimeUnit.SECONDS)
+                readCount.incrementAndGet()
+                Result.Success(if (snapshot.exists()) snapshot.data else null)
+            } catch (_: TimeoutException) {
+                Result.Success(null)
+            } catch (e: Exception) {
+                Result.Error(mapReadError(e))
+            }
+        }
+
+    override suspend fun deleteDocumentByPath(path: String): EmptyResult<Error> =
+        withContext(Dispatchers.IO) {
+            val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
+            try {
+                firestore.document(path).delete().get(30, TimeUnit.SECONDS)
+                EmptySuccessResult
+            } catch (_: TimeoutException) {
+                EmptySuccessResult
+            } catch (_: Exception) {
+                Result.Error(DataError.DeleteError)
+            }
+        }
+
+    override suspend fun deleteField(path: String, field: String): EmptyResult<Error> =
+        withContext(Dispatchers.IO) {
+            val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
+            try {
+                firestore.document(path)
+                    .set(mapOf(field to FieldValue.delete()), SetOptions.merge())
+                    .get(30, TimeUnit.SECONDS)
+                EmptySuccessResult
+            } catch (_: TimeoutException) {
+                EmptySuccessResult
+            } catch (_: Exception) {
+                Result.Error(DataError.DeleteError)
+            }
+        }
+
+    override suspend fun deleteDocumentSubtree(path: String): EmptyResult<Error> =
+        withContext(Dispatchers.IO) {
+            val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
+            try {
+                deleteDocumentSubtreeInternal(firestore, firestore.document(path))
+                EmptySuccessResult
+            } catch (_: Exception) {
+                Result.Error(DataError.DeleteError)
+            }
+        }
+
+    private fun mapReadError(error: Exception): Error {
+        val message = error.message.orEmpty().uppercase()
+        return when {
+            message.contains("RESOURCE_EXHAUSTED") || message.contains("QUOTA") -> DataError.QuotaExceeded
+            message.contains("UNAVAILABLE") -> DataError.Unavailable
+            message.contains("PERMISSION_DENIED") || message.contains("UNAUTHENTICATED") ->
+                DataError.PermissionDenied
+            else -> DataError.ReadError
+        }
+    }
+
     override suspend fun getDocument(
         collection: String,
         document: String,
-    ): Result<Map<String, Any>?, Error> = withContext(Dispatchers.IO) {
-        val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
-        try {
-            val snapshot = firestore.collection(collection).document(document)
-                .get().get(30, TimeUnit.SECONDS)
-            readCount.incrementAndGet()
-            Result.Success(if (snapshot.exists()) snapshot.data else null)
-        } catch (_: TimeoutException) {
-            Result.Success(null)
-        } catch (_: Exception) {
-            Result.Error(DataError.ReadError)
-        }
-    }
+    ): Result<Map<String, Any>?, Error> = getDocumentByPath("$collection/$document")
 
     override suspend fun deleteDocument(
         collection: String,
         document: String,
-    ): EmptyResult<Error> = withContext(Dispatchers.IO) {
-        val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
-        try {
-            firestore.collection(collection).document(document)
-                .delete().get(30, TimeUnit.SECONDS)
-            EmptySuccessResult
-        } catch (_: TimeoutException) {
-            EmptySuccessResult
-        } catch (_: Exception) {
-            Result.Error(DataError.DeleteError)
-        }
-    }
+    ): EmptyResult<Error> = deleteDocumentByPath("$collection/$document")
 
     override suspend fun deleteCollectionRecursive(collection: String): EmptyResult<Error> =
         withContext(Dispatchers.IO) {
@@ -284,6 +339,16 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
     companion object {
         private const val COLLECTION_USERS = "Collection_of_all_users"
         private const val DOCUMENT_USERS = "Users"
+    }
+
+    private fun deleteDocumentSubtreeInternal(
+        firestore: Firestore,
+        document: DocumentReference,
+    ) {
+        for (subcollection in document.listCollections()) {
+            deleteCollectionRecursiveInternal(firestore, subcollection)
+        }
+        document.delete().get(30, TimeUnit.SECONDS)
     }
 
     private fun deleteCollectionRecursiveInternal(

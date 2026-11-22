@@ -8,6 +8,5 @@ import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchResult
 interface LostDataSearchRepository {
     suspend fun searchLostData(
         criteria: LostDataSearchCriteria,
-        maxReads: Int = 1000,
     ): Result<LostDataSearchResult, Error>
 }

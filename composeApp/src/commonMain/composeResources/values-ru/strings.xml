@@ -119,7 +119,7 @@
     <string name="lost_search_progress">Проверено: %1$d / %2$d</string>
     <string name="lost_search_found">Найдено коллекций: %1$d</string>
     <string name="lost_search_no_results">Подходящие коллекции не найдены</string>
-    <string name="lost_search_limit">Достигнут лимит чтений, проверены не все коллекции</string>
+    <string name="lost_search_limit">Локальный кэш неполный: проверены не все пользователи</string>
     <string name="lost_search_close">Закрыть</string>
     <string name="lost_search_range">%1$s — %2$s</string>
     <string name="lost_search_counts">Дней: %1$d, с выпивкой: %2$d</string>
@@ -137,4 +137,25 @@
     <string name="lost_search_quiet_max">Макс. дней с выпивкой в месяц</string>
     <string name="lost_search_peak_result">Пиковый месяц: %1$d дней, максимум подряд: %2$d</string>
     <string name="lost_search_remove_date">Удалить дату</string>
+    <string name="cache_title">Кэш</string>
+    <string name="cache_percent">Полный кэш: %1$d%%</string>
+    <string name="cache_calendars">Календари: %1$d%% (%2$d/%3$d)</string>
+    <string name="cache_documents">Документы: %1$d/%2$d, с ошибкой: %3$d</string>
+    <string name="cache_users_days">Пользователи: %1$d, записи дней: %2$d</string>
+    <string name="cache_last_pass">Последний полный проход: %1$s</string>
+    <string name="cache_never">никогда</string>
+    <string name="retry_failed">Повторить пропущенные</string>
+    <string name="cache_reset_title">Сбросить кэш?</string>
+    <string name="cache_reset_message">Будет очищен только локальный кэш. Firestore не изменится.</string>
+    <string name="cache_reset_confirm">Сбросить кэш</string>
+    <string name="cache_reset_done">Кэш очищен</string>
+    <string name="scan_complete_with_errors">Сканирование завершено с ошибками: %1$d</string>
+    <string name="scan_auto_stopped">Сканирование остановлено: %1$s</string>
+    <string name="restore_uid_unknown">UID неизвестен: для %1$s восстановлен только легаси-путь</string>
+    <string name="cache_stop_daily_limit">дневной лимит</string>
+    <string name="cache_stop_suspected_limit">предполагаемый лимит</string>
+    <string name="cache_stop_permission_denied">нет доступа</string>
+    <string name="cache_stop_service_unavailable">сервис недоступен</string>
+    <string name="cache_stop_user_stopped">остановлено пользователем</string>
+    <string name="cache_stop_unknown">неизвестная причина</string>
 </resources>

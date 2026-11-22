@@ -1,6 +1,14 @@
 package com.alcodb.optimizer.feature_scan.compose.components
 
 import alcodboptimizer.composeapp.generated.resources.Res
+import alcodboptimizer.composeapp.generated.resources.cache_calendars
+import alcodboptimizer.composeapp.generated.resources.cache_documents
+import alcodboptimizer.composeapp.generated.resources.cache_last_pass
+import alcodboptimizer.composeapp.generated.resources.cache_never
+import alcodboptimizer.composeapp.generated.resources.cache_percent
+import alcodboptimizer.composeapp.generated.resources.cache_title
+import alcodboptimizer.composeapp.generated.resources.cache_users_days
+import alcodboptimizer.composeapp.generated.resources.retry_failed
 import alcodboptimizer.composeapp.generated.resources.actualize
 import alcodboptimizer.composeapp.generated.resources.app_name
 import alcodboptimizer.composeapp.generated.resources.auth_check
@@ -64,9 +72,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
+import kotlin.time.Instant
 
 @Composable
 internal fun ScanScreenContent(
@@ -189,6 +201,87 @@ Scaffold(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
+        // Cache progress card
+        if (state.cacheDocumentsTotal > 0 || state.cacheState != CachePassState.Idle) {
+            val lastPassLabel = if (state.cacheLastFullPassAt > 0L) {
+                Instant.fromEpochMilliseconds(state.cacheLastFullPassAt)
+                    .toLocalDateTime(TimeZone.currentSystemDefault())
+                    .date
+                    .toString()
+            } else {
+                stringResource(Res.string.cache_never)
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(Res.string.cache_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { state.cachePercent / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(Res.string.cache_percent, state.cachePercent),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.cache_calendars,
+                            state.cacheCalendarsPercent,
+                            state.cacheCalendarsDone,
+                            state.cacheCalendarsTotal,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.cache_documents,
+                            state.cacheDocumentsDone,
+                            state.cacheDocumentsTotal,
+                            state.cacheDocumentsFailed,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = stringResource(
+                            Res.string.cache_users_days,
+                            state.cacheUsersCount,
+                            state.cacheDayRecordsCount,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = stringResource(Res.string.reads_format, state.readsUsed, state.maxReads),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = stringResource(Res.string.cache_last_pass, lastPassLabel),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (state.cacheDocumentsFailed > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnRetryFailed) }) {
+                            Text(stringResource(Res.string.retry_failed))
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+
         // Deletion progress
         if (state.isDeleting) {
             Card(
@@ -248,7 +341,15 @@ Scaffold(
         ) {
             if (!state.isScanning) {
                 Button(
-                    onClick = { onEvent(ScanScreenEvent.OnStartScan) },
+                    onClick = {
+                        onEvent(
+                            if (state.collectionsProcessed > 0 && !state.isComplete) {
+                                ScanScreenEvent.OnContinueScan
+                            } else {
+                                ScanScreenEvent.OnStartScan
+                            },
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                     enabled = !state.isInitializingFirebase,
                 ) {
@@ -332,7 +433,7 @@ Scaffold(
             }
 
             OutlinedButton(
-                onClick = { onEvent(ScanScreenEvent.OnResetAll) },
+                onClick = { onEvent(ScanScreenEvent.OnCacheResetClick) },
                 enabled = !state.isScanning,
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.outlinedButtonColors(

@@ -10,6 +10,7 @@ import com.alcodb.optimizer.feature_scan.domain.models.PeakMonthCriteria
 import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchResult
 import com.alcodb.optimizer.feature_scan.domain.repository.LostDataSearchRepository
 import com.alcodb.optimizer.feature_scan.presentation.models.LostSearchDateTarget
+import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 import com.alcodb.optimizer.feature_scan.presentation.models.canRunLostSearch
 import kotlinx.datetime.LocalDate
@@ -160,8 +161,7 @@ internal class LostSearchCoordinator(
 
     suspend fun search(
         criteria: LostDataSearchCriteria,
-        maxReads: Int,
-    ): Result<LostDataSearchResult, Error> = repository.searchLostData(criteria, maxReads)
+    ): Result<LostDataSearchResult, Error> = repository.searchLostData(criteria)
 
     fun applyResult(
         state: ScanScreenState,
@@ -172,9 +172,46 @@ internal class LostSearchCoordinator(
         lostSearchResults = result.collections,
         lostSearchChecked = result.checkedCollections,
         lostSearchTotal = result.totalCollections,
-        lostSearchStoppedByLimit = result.stoppedByLimit,
+        lostSearchStoppedByLimit = result.stoppedByLimit || result.cachePartial,
     )
 
     fun stopRunning(state: ScanScreenState): ScanScreenState =
         state.copy(isLostSearchRunning = false)
+
+    fun applyEvent(state: ScanScreenState, event: ScanScreenEvent): ScanScreenState = when (event) {
+        is ScanScreenEvent.OnLostSearchDatePickerOpen -> datePickerOpen(state, event.target)
+        ScanScreenEvent.OnLostSearchDatePickerDismiss -> datePickerDismiss(state)
+        is ScanScreenEvent.OnLostSearchStartDateChanged -> state.copy(lostSearchStartDate = event.date)
+        is ScanScreenEvent.OnLostSearchEndDateChanged -> state.copy(lostSearchEndDate = event.date)
+        is ScanScreenEvent.OnLostSearchCollectionFilterChanged ->
+            state.copy(lostSearchCollectionFilter = event.filter)
+        is ScanScreenEvent.OnLostSearchPeakMonthChanged -> state.copy(lostSearchPeakMonth = event.date)
+        is ScanScreenEvent.OnLostSearchPeakMinDaysChanged ->
+            state.copy(lostSearchPeakMinDays = event.days.coerceIn(0, 31))
+        is ScanScreenEvent.OnLostSearchPeakMaxDaysChanged ->
+            state.copy(lostSearchPeakMaxDays = event.days.coerceIn(0, 31))
+        is ScanScreenEvent.OnLostSearchPeakMinConsecutiveChanged ->
+            state.copy(lostSearchPeakMinConsecutive = event.days.coerceIn(0, 31))
+        is ScanScreenEvent.OnLostSearchQuietToggle -> state.copy(lostSearchQuietEnabled = event.enabled)
+        is ScanScreenEvent.OnLostSearchQuietFromChanged -> state.copy(lostSearchQuietFrom = event.date)
+        is ScanScreenEvent.OnLostSearchQuietToChanged -> state.copy(lostSearchQuietTo = event.date)
+        is ScanScreenEvent.OnLostSearchQuietMaxChanged ->
+            state.copy(lostSearchQuietMaxPerMonth = event.days.coerceIn(0, 31))
+        is ScanScreenEvent.OnLostSearchStartExactChanged -> exactChanged(state, true, event.exact)
+        is ScanScreenEvent.OnLostSearchEndExactChanged -> exactChanged(state, false, event.exact)
+        is ScanScreenEvent.OnLostSearchMonthsDialogOpen -> monthsDialogOpen(state, event.forStart)
+        is ScanScreenEvent.OnLostSearchMonthsInputChanged -> monthsInputChanged(state, event.value)
+        ScanScreenEvent.OnLostSearchMonthsConfirm -> monthsConfirm(state)
+        ScanScreenEvent.OnLostSearchMonthsDismiss -> monthsDismiss(state)
+        is ScanScreenEvent.OnLostSearchAddDay -> addDay(state, event.date)
+        is ScanScreenEvent.OnLostSearchRemoveDay -> state.copy(
+            lostSearchExpectedDays = state.lostSearchExpectedDays.filterNot { it.date == event.date },
+        )
+        is ScanScreenEvent.OnLostSearchDayExactChanged -> dayExactChanged(state, event.date, event.exact)
+        is ScanScreenEvent.OnLostSearchDayToleranceChanged ->
+            dayToleranceChanged(state, event.date, event.tolerance)
+        is ScanScreenEvent.OnLostSearchDayDrinkTypeChanged ->
+            dayDrinkTypeChanged(state, event.date, event.drinkType)
+        else -> state
+    }
 }

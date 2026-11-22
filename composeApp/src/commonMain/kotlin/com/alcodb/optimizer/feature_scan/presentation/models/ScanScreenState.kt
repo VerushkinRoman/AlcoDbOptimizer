@@ -1,6 +1,8 @@
 package com.alcodb.optimizer.feature_scan.presentation.models
 
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
+import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
+import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDay
 import com.alcodb.optimizer.feature_scan.domain.models.FoundCollection
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
@@ -93,4 +95,17 @@ data class ScanScreenState(
     val lostSearchMonthsDialogForStart: Boolean = true,
     val lostSearchMonthsInput: String = "",
     val lostSearchDatePickerTarget: LostSearchDateTarget? = null,
+    val cacheDocumentsTotal: Int = 0,
+    val cacheDocumentsDone: Int = 0,
+    val cacheDocumentsFailed: Int = 0,
+    val cacheCalendarsTotal: Int = 0,
+    val cacheCalendarsDone: Int = 0,
+    val cacheUsersCount: Int = 0,
+    val cacheDayRecordsCount: Int = 0,
+    val cachePercent: Int = 0,
+    val cacheCalendarsPercent: Int = 0,
+    val cacheLastFullPassAt: Long = 0L,
+    val cacheState: CachePassState = CachePassState.Idle,
+    val cacheStopReason: CacheStopReason? = null,
+    val isCacheResetDialogVisible: Boolean = false,
 )

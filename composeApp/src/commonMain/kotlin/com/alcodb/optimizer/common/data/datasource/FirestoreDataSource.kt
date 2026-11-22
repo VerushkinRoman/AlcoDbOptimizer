@@ -6,5 +6,6 @@ package com.alcodb.optimizer.common.data.datasource
  */
 interface FirestoreDataSource :
     FirestoreDocumentDataSource,
+    FirestoreFieldDataSource,
     FirebaseAuthDataSource,
     RegistryDataSource

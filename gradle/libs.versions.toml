@@ -14,7 +14,7 @@ namespace = "com.alcodb.optimizer"
 
 kotlin = "2.4.21"
 
-agp = "9.5.1"
+agp = "9.5.2"
 androidx-activity = "1.13.0"
 jetbrains-lifecycle = "2.11.0"
 
@@ -31,6 +31,7 @@ ktor = "3.6.1"
 firebase-admin = "9.12.0"
 slf4j = "2.0.20"
 detekt = "2.0.0-alpha.6"
+sqldelight = "2.4.1"
 
 [libraries]
 # Android
@@ -66,6 +67,11 @@ firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = 
 
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 
+# SQLDelight
+sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
+sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
+sqldelight-sqlite-driver = { module = "app.cash.sqldelight:sqlite-driver", version.ref = "sqldelight" }
+
 # Desktop
 kotlinx-coroutinesSwing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "kotlinx-coroutines" }
 
@@ -79,3 +85,4 @@ compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "compose-m
 compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
+sqldelight = { id = "app.cash.sqldelight", version.ref = "sqldelight" }

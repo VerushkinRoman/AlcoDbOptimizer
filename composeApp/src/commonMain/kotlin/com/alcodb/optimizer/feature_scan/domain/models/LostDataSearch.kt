@@ -80,4 +80,6 @@ data class LostDataSearchResult(
     val checkedCollections: Int,
     val totalCollections: Int,
     val stoppedByLimit: Boolean,
+    val cachePartial: Boolean = false,
+    val cacheCoveragePercent: Int = 100,
 )

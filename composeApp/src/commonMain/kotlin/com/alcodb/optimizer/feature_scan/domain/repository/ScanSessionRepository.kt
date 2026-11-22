@@ -3,18 +3,22 @@ package com.alcodb.optimizer.feature_scan.domain.repository
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
+import com.alcodb.optimizer.feature_scan.domain.models.CacheProgress
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
 import kotlinx.coroutines.flow.Flow
 
 interface ScanSessionRepository {
     fun getInactiveUsers(): Flow<Result<List<InactiveUser>, Error>>
     fun getScanProgress(): Flow<ScanProgressState>
+    fun getCacheProgress(): Flow<CacheProgress>
     fun getDeletionProgress(): Flow<Pair<Int, Int>>
     suspend fun startScan(maxReads: Int = 1000): EmptyResult<Error>
     suspend fun stopScan(): EmptyResult<Error>
     suspend fun refreshInactiveUsers(): EmptyResult<Error>
     suspend fun resetCounter(): EmptyResult<Error>
     suspend fun resetAll(): EmptyResult<Error>
+    suspend fun retryFailed(): EmptyResult<Error>
+    suspend fun resetCache(): EmptyResult<Error>
 }
 
 data class ScanProgressState(

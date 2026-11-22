@@ -11,6 +11,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.detekt)
+    alias(libs.plugins.sqldelight)
 }
 
 detekt {
@@ -37,6 +38,14 @@ tasks.withType<DetektCreateBaselineTask>().configureEach {
 
 tasks.named<Detekt>("detekt") {
     dependsOn(tasks.withType<Detekt>().matching { it.name != "detekt" })
+}
+
+sqldelight {
+    databases {
+        create("OptimizerDatabase") {
+            packageName.set("com.alcodb.optimizer.db")
+        }
+    }
 }
 
 kotlin {
@@ -75,6 +84,7 @@ private fun KotlinMultiplatformExtension.configureDependencies() {
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.kotlinx.datetime)
+            implementation(libs.sqldelight.runtime)
 
             implementation(libs.multiplatformSettings.noArgs)
 
@@ -90,10 +100,12 @@ private fun KotlinMultiplatformExtension.configureDependencies() {
 
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.sqldelight.android.driver)
         }
 
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
+            implementation(libs.sqldelight.sqlite.driver)
             implementation(libs.kotlinx.coroutinesSwing)
             implementation(libs.slf4j.simple)
         }

@@ -5,9 +5,9 @@ import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
-import com.alcodb.optimizer.common.domain.utils.onError
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
+import com.alcodb.optimizer.feature_scan.domain.repository.CacheProjectionRepository
 import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -17,6 +17,7 @@ import kotlinx.serialization.json.Json
  */
 internal class RegistryCleanupService(
     private val scanDataSource: ScanDataSource,
+    private val cache: CacheProjectionRepository,
     private val dispatchers: Dispatchers,
     private val collections: CollectionsProvider,
     private val backups: BackupService,
@@ -59,8 +60,13 @@ internal class RegistryCleanupService(
                 Result.Error(ScanError.FailedToDeleteUser)
             }
             is Result.Success -> {
-                println("[Actualize] Removed from registry: $email")
-                EmptySuccessResult
+                when (val cached = cache.deleteRegistryUser(email)) {
+                    is Result.Error -> cached
+                    is Result.Success -> {
+                        println("[Actualize] Removed from registry: $email")
+                        EmptySuccessResult
+                    }
+                }
             }
         }
     }
@@ -73,10 +79,22 @@ internal class RegistryCleanupService(
 
             backups.write("registry_orphaned", json.encodeToString(users))
 
+            var failure: Error? = null
             for (user in users) {
-                scanDataSource.removeUserFromGlobalRegistry(user.email)
-                    .onError { println("[Actualize] Failed to remove ${user.email}: $it") }
+                when (val removed = scanDataSource.removeUserFromGlobalRegistry(user.email)) {
+                    is Result.Error -> {
+                        if (failure == null) failure = removed.error
+                        println("[Actualize] Failed to remove ${user.email}: ${removed.error}")
+                    }
+                    is Result.Success -> {
+                        when (val cached = cache.deleteRegistryUser(user.email)) {
+                            is Result.Error -> if (failure == null) failure = cached.error
+                            is Result.Success -> Unit
+                        }
+                    }
+                }
             }
+            if (failure != null) return@withContext Result.Error(failure)
             println("[Actualize] Removed ${users.size} orphaned registry users")
             EmptySuccessResult
         } catch (e: Exception) {

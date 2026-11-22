@@ -1,6 +1,7 @@
 package com.alcodb.optimizer.common.core.platform
 
 import com.alcodb.optimizer.common.core.di.Inject
+import app.cash.sqldelight.db.SqlDriver
 import com.alcodb.optimizer.common.data.di.commonDataModule
 import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreDataSourceImpl
@@ -19,9 +20,10 @@ internal val platformModule: DI.Module = DI.Module("PlatformModule") {
 }
 
 object PlatformSDK {
-    fun init(configuration: PlatformConfiguration) {
+    fun init(configuration: PlatformConfiguration, databaseDriver: SqlDriver) {
         val umbrellaModule = DI.Module("umbrellaModule") {
             bindSingleton<PlatformConfiguration> { configuration }
+            bindSingleton<SqlDriver> { databaseDriver }
         }
 
         Inject.createDependencies(
@@ -30,10 +32,13 @@ object PlatformSDK {
                     umbrellaModule,
                     platformModule,
                     commonDomainModule,
-                    commonDataModule,
-                    scanDomainModule,
-                    scanDataModule,
+
+                    // ViewModel-модули загружаются первыми — Kodein разрешает лениво
                     scanViewModelModule,
+
+                    scanDomainModule,
+                    commonDataModule,
+                    scanDataModule,
                 )
             }.direct
         )

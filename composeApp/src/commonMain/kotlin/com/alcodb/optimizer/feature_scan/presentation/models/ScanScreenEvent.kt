@@ -10,6 +10,11 @@ sealed interface ScanScreenEvent {
     data object ClearAction : ScanScreenEvent
     data object OnInitFirebase : ScanScreenEvent
     data object OnStartScan : ScanScreenEvent
+    data object OnContinueScan : ScanScreenEvent
+    data object OnRetryFailed : ScanScreenEvent
+    data object OnCacheResetClick : ScanScreenEvent
+    data object OnCacheResetConfirm : ScanScreenEvent
+    data object OnCacheResetDismiss : ScanScreenEvent
     data object OnStopScan : ScanScreenEvent
     data object OnDeleteAllClick : ScanScreenEvent
     data object OnDeleteAllConfirm : ScanScreenEvent

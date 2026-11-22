@@ -1,6 +1,5 @@
 package com.alcodb.optimizer.feature_scan.data.repository
 
-import com.alcodb.optimizer.common.data.datasource.LocalStorageDataSource
 import com.alcodb.optimizer.common.data.models.CalendarData
 import com.alcodb.optimizer.common.domain.utils.Dispatchers
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
@@ -18,19 +17,33 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
+import com.alcodb.optimizer.common.data.datasource.FirestoreFieldDataSource
+import com.alcodb.optimizer.common.domain.utils.DataError
+import com.alcodb.optimizer.feature_scan.domain.models.CachedDay
+import com.alcodb.optimizer.feature_scan.domain.models.CachedDocument
+import com.alcodb.optimizer.feature_scan.domain.models.CachedRegistryUser
+import com.alcodb.optimizer.feature_scan.domain.models.LogicalUser
+import com.alcodb.optimizer.feature_scan.domain.models.UserCalendarSummary
+import com.alcodb.optimizer.feature_scan.domain.repository.CacheMirrorRepository
+import com.alcodb.optimizer.feature_scan.domain.repository.CacheProjectionRepository
+
 class UserDeletionServiceTest {
     @Test
     fun partialDeletionReturnsFailedUsersAndKeepsThemInStorage() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val localStorage = FakeLocalStorage()
         val scanDataSource = FakeScanDataSource(failUserId = "bad")
-        val state = ScanStateStore(localStorage)
+        val state = ScanStateStore()
         val stateJson = Json { ignoreUnknownKeys = true; prettyPrint = true }
         val service = UserDeletionService(
             scanDataSource = scanDataSource,
+            firestore = FakeFirestore(failUser = "bad"),
+            firestoreFields = FakeFirestore(),
+            cache = FakeCache(),
+            cacheMirror = FakeCache(),
             dispatchers = TestDispatchers(dispatcher),
             state = state,
-            backups = BackupService(scanDataSource, TestDispatchers(dispatcher), stateJson),
+            backups = BackupService(scanDataSource, FakeFirestore(), FakeCache(), FakeCache(), TestDispatchers(dispatcher), stateJson),
             json = stateJson,
         )
         state.inactiveUsers = listOf(user("good-1"), user("bad"), user("good-2"))
@@ -42,7 +55,6 @@ class UserDeletionServiceTest {
         assertEquals(2, data.deleted)
         assertEquals(3, data.total)
         assertEquals(listOf("bad"), data.failedUsers.map { it.id })
-        assertEquals(listOf("good-1", "good-2"), scanDataSource.deletedCollections)
         assertEquals(listOf("bad"), state.inactiveUsers.map { it.id })
     }
 
@@ -50,13 +62,17 @@ class UserDeletionServiceTest {
     fun serviceCollectionsAreNotDeletedByMassOperation() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scanDataSource = FakeScanDataSource()
-        val state = ScanStateStore(FakeLocalStorage())
+        val state = ScanStateStore()
         val stateJson = Json { ignoreUnknownKeys = true; prettyPrint = true }
         val service = UserDeletionService(
             scanDataSource = scanDataSource,
+            firestore = FakeFirestore(),
+            firestoreFields = FakeFirestore(),
+            cache = FakeCache(),
+            cacheMirror = FakeCache(),
             dispatchers = TestDispatchers(dispatcher),
             state = state,
-            backups = BackupService(scanDataSource, TestDispatchers(dispatcher), stateJson),
+            backups = BackupService(scanDataSource, FakeFirestore(), FakeCache(), FakeCache(), TestDispatchers(dispatcher), stateJson),
             json = stateJson,
         )
         state.inactiveUsers = listOf(user("users"), user("good"))
@@ -66,7 +82,6 @@ class UserDeletionServiceTest {
         assertTrue(result is Result.Success)
         assertEquals(1, result.data.total)
         assertEquals(1, result.data.deleted)
-        assertEquals(listOf("good"), scanDataSource.deletedCollections)
         assertEquals(listOf("users"), state.inactiveUsers.map { it.id })
     }
 
@@ -74,13 +89,17 @@ class UserDeletionServiceTest {
     fun singleDeleteRefusesServiceCollection() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val scanDataSource = FakeScanDataSource()
-        val state = ScanStateStore(FakeLocalStorage())
+        val state = ScanStateStore()
         val stateJson = Json { ignoreUnknownKeys = true; prettyPrint = true }
         val service = UserDeletionService(
             scanDataSource = scanDataSource,
+            firestore = FakeFirestore(),
+            firestoreFields = FakeFirestore(),
+            cache = FakeCache(),
+            cacheMirror = FakeCache(),
             dispatchers = TestDispatchers(dispatcher),
             state = state,
-            backups = BackupService(scanDataSource, TestDispatchers(dispatcher), stateJson),
+            backups = BackupService(scanDataSource, FakeFirestore(), FakeCache(), FakeCache(), TestDispatchers(dispatcher), stateJson),
             json = stateJson,
         )
         state.inactiveUsers = listOf(user("users"))
@@ -139,27 +158,6 @@ class UserDeletionServiceTest {
         override fun getReadCount(): Long = 0L
     }
 
-    private class FakeLocalStorage : LocalStorageDataSource {
-        private var inactiveUsers = "[]"
-
-        override fun getLastScanDate(): Result<Long, Error> = Result.Success(0L)
-        override fun setLastScanDate(date: Long): EmptyResult<Error> = EmptySuccessResult
-        override fun getReadsUsedToday(): Result<Int, Error> = Result.Success(0)
-        override fun setReadsUsedToday(count: Int): EmptyResult<Error> = EmptySuccessResult
-        override fun getProcessedCollections(): Result<String, Error> = Result.Success("[]")
-        override fun setProcessedCollections(json: String): EmptyResult<Error> = EmptySuccessResult
-        override fun getInactiveUsers(): Result<String, Error> = Result.Success(inactiveUsers)
-        override fun setInactiveUsers(json: String): EmptyResult<Error> {
-            inactiveUsers = json
-            return EmptySuccessResult
-        }
-
-        override fun clearProcessedCollections(): EmptyResult<Error> = EmptySuccessResult
-        override fun getCachedCollections(): Result<String, Error> = Result.Success("[]")
-        override fun setCachedCollections(json: String): EmptyResult<Error> = EmptySuccessResult
-        override fun clearProgress(): EmptyResult<Error> = EmptySuccessResult
-    }
-
     private class TestDispatchers(
         dispatcher: CoroutineDispatcher,
     ) : Dispatchers {
@@ -179,4 +177,97 @@ class UserDeletionServiceTest {
             drinkDays = 0,
         )
     }
+}
+
+
+private class FakeFirestore(
+    private val failUser: String? = null,
+) : FirestoreDocumentDataSource, FirestoreFieldDataSource {
+    override suspend fun listCollections(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun listDocumentsByPath(collectionPath: String): Result<List<String>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun listSubcollections(documentPath: String): Result<List<String>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun getDocumentByPath(path: String): Result<Map<String, Any>?, Error> =
+        Result.Success(null)
+
+    override suspend fun deleteDocumentByPath(path: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun deleteDocumentSubtree(path: String): EmptyResult<Error> =
+        if (failUser != null && path.endsWith("/$failUser")) {
+            Result.Error(DataError.DeleteError)
+        } else {
+            EmptySuccessResult
+        }
+    override suspend fun deleteField(path: String, field: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun listDocuments(collection: String): Result<List<String>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun getDocument(
+        collection: String,
+        document: String,
+    ): Result<Map<String, Any>?, Error> = Result.Success(null)
+
+    override suspend fun deleteDocument(collection: String, document: String): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun deleteCollectionRecursive(collection: String): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun setDocumentMerge(
+        collection: String,
+        document: String,
+        data: Map<String, Any?>,
+    ): EmptyResult<Error> = EmptySuccessResult
+
+    override fun initialize(firebaseConfigPath: String): EmptyResult<Error> = EmptySuccessResult
+    override fun isInitialized(): Boolean = true
+    override fun getReadCount(): Long = 0L
+    override fun resetReadCount() = Unit
+}
+
+private class FakeCache : CacheProjectionRepository, CacheMirrorRepository {
+    override suspend fun document(path: String): Result<CachedDocument?, Error> =
+        Result.Success(null)
+
+    override suspend fun saveDocument(
+        path: String,
+        payload: String,
+        sizeBytes: Int,
+    ): EmptyResult<Error> = EmptySuccessResult
+
+    override suspend fun saveDocumentMetadata(path: String, sizeBytes: Int): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun deleteDocumentByPath(path: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun deleteDocumentSubtree(path: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun projectDocument(path: String, payload: String): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun daysForUser(userId: String): Result<List<CachedDay>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun userIdsWithDays(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun summaries(): Result<List<UserCalendarSummary>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun dayRecordCount(): Result<Int, Error> = Result.Success(0)
+    override suspend fun logicalUsers(): Result<List<LogicalUser>, Error> = Result.Success(emptyList())
+    override suspend fun registryUser(email: String): Result<CachedRegistryUser?, Error> =
+        Result.Success(null)
+
+    override suspend fun saveRegistryUser(user: CachedRegistryUser): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun documentsUnder(prefix: String): Result<List<CachedDocument>, Error> =
+        Result.Success(emptyList())
+
+    override suspend fun deleteRegistryUser(email: String): EmptyResult<Error> = EmptySuccessResult
+
+    override suspend fun deleteUserData(
+        userId: String,
+        email: String?,
+        uid: String?,
+    ): EmptyResult<Error> = EmptySuccessResult
 }

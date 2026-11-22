@@ -3,6 +3,7 @@ package com.alcodb.optimizer.app
 import android.app.Application
 import com.alcodb.optimizer.common.core.platform.PlatformConfiguration
 import com.alcodb.optimizer.common.core.platform.PlatformSDK
+import com.alcodb.optimizer.common.data.database.createDatabaseDriver
 
 class App : Application() {
     override fun onCreate() {
@@ -12,7 +13,8 @@ class App : Application() {
             PlatformConfiguration(
                 isDebug = false,
                 firebaseConfigPath = resolveFirebaseConfig(),
-            )
+            ),
+            createDatabaseDriver(this),
         )
     }
 

@@ -8,6 +8,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.alcodb.optimizer.common.compose.AlcoDbOptimizerApp
 import com.alcodb.optimizer.common.core.platform.PlatformConfiguration
 import com.alcodb.optimizer.common.core.platform.PlatformSDK
+import com.alcodb.optimizer.common.data.database.createDatabaseDriver
 import java.io.File
 
 fun main() = application {
@@ -15,7 +16,8 @@ fun main() = application {
         PlatformConfiguration(
             isDebug = true,
             firebaseConfigPath = resolveFirebaseConfig(),
-        )
+        ),
+        createDatabaseDriver(),
     )
 
     Window(

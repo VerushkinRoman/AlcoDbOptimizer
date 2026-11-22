@@ -9,4 +9,7 @@ enum class DataError : Error {
     ReadError,
     WriteError,
     DeleteError,
+    QuotaExceeded,
+    PermissionDenied,
+    Unavailable,
 }

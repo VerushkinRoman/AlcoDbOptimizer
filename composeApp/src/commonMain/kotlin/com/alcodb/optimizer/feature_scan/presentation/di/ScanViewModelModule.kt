@@ -1,6 +1,5 @@
 package com.alcodb.optimizer.feature_scan.presentation.di
 
-import com.alcodb.optimizer.common.core.di.Inject
 import com.alcodb.optimizer.common.core.platform.PlatformConfiguration
 import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.domain.utils.Result
@@ -11,11 +10,11 @@ import org.kodein.di.instance
 
 val scanViewModelModule = DI.Module("ScanViewModelModule") {
     bindProvider {
+        val config = instance<PlatformConfiguration>()
+        val dataSource = instance<FirestoreDataSource>()
         ScanViewModel(
             scanRepository = instance(),
             initFirebase = {
-                val config = Inject.instance<PlatformConfiguration>()
-                val dataSource = Inject.instance<FirestoreDataSource>()
                 val result = dataSource.initialize(config.firebaseConfigPath)
                 if (result is Result.Error) {
                     throw IllegalStateException("Firebase initialization failed: ${result.error}")

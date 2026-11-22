@@ -119,7 +119,7 @@
     <string name="lost_search_progress">Checked: %1$d / %2$d</string>
     <string name="lost_search_found">Found collections: %1$d</string>
     <string name="lost_search_no_results">No matching collections found</string>
-    <string name="lost_search_limit">Read limit reached, not all collections were checked</string>
+    <string name="lost_search_limit">Local cache is incomplete: not all users were checked</string>
     <string name="lost_search_close">Close</string>
     <string name="lost_search_range">%1$s — %2$s</string>
     <string name="lost_search_counts">Days: %1$d, drinks: %2$d</string>
@@ -137,4 +137,25 @@
     <string name="lost_search_quiet_max">Max drink days per month</string>
     <string name="lost_search_peak_result">Peak month: %1$d days, longest run: %2$d</string>
     <string name="lost_search_remove_date">Remove date</string>
+    <string name="cache_title">Cache</string>
+    <string name="cache_percent">Full cache: %1$d%%</string>
+    <string name="cache_calendars">Calendars: %1$d%% (%2$d/%3$d)</string>
+    <string name="cache_documents">Documents: %1$d/%2$d, failed: %3$d</string>
+    <string name="cache_users_days">Users: %1$d, day records: %2$d</string>
+    <string name="cache_last_pass">Last full pass: %1$s</string>
+    <string name="cache_never">never</string>
+    <string name="retry_failed">Retry failed documents</string>
+    <string name="cache_reset_title">Reset cache?</string>
+    <string name="cache_reset_message">Only the local cache will be cleared. Firestore is not changed.</string>
+    <string name="cache_reset_confirm">Reset cache</string>
+    <string name="cache_reset_done">Cache cleared</string>
+    <string name="scan_complete_with_errors">Scan completed with errors: %1$d</string>
+    <string name="scan_auto_stopped">Scan stopped: %1$s</string>
+    <string name="restore_uid_unknown">UID unknown: restored legacy path only for %1$s</string>
+    <string name="cache_stop_daily_limit">daily limit</string>
+    <string name="cache_stop_suspected_limit">suspected limit</string>
+    <string name="cache_stop_permission_denied">permission denied</string>
+    <string name="cache_stop_service_unavailable">service unavailable</string>
+    <string name="cache_stop_user_stopped">stopped by user</string>
+    <string name="cache_stop_unknown">unknown reason</string>
 </resources>

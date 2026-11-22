@@ -183,7 +183,6 @@ class LostSearchCoordinatorTest {
     private class FakeLostDataSearchRepository : LostDataSearchRepository {
         override suspend fun searchLostData(
             criteria: LostDataSearchCriteria,
-            maxReads: Int,
         ): Result<LostDataSearchResult, Error> = Result.Success(
             LostDataSearchResult(
                 collections = emptyList(),

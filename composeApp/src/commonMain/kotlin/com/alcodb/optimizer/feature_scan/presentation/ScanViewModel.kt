@@ -1,5 +1,4 @@
 package com.alcodb.optimizer.feature_scan.presentation
-
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.onError
 import com.alcodb.optimizer.common.domain.utils.onSuccess
@@ -12,11 +11,11 @@ import com.alcodb.optimizer.feature_scan.presentation.coordinators.DeletionCoord
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.LostSearchCoordinator
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.RegistryCleanupCoordinator
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.RestoreCoordinator
+import com.alcodb.optimizer.feature_scan.presentation.coordinators.ScanCacheCoordinator
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenAction
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 import kotlinx.coroutines.flow.collectLatest
-
 class ScanViewModel(
     private val scanRepository: ScanRepository,
     private val initFirebase: suspend () -> Unit,
@@ -28,16 +27,21 @@ class ScanViewModel(
     private val restore = RestoreCoordinator(scanRepository)
     private val registryCleanup = RegistryCleanupCoordinator(scanRepository)
     private val authCleanup = AuthCleanupCoordinator(scanRepository)
-
+    private val cache = ScanCacheCoordinator(scanRepository)
     init {
         loadSavedData()
     }
-
     override fun obtainEvent(viewEvent: ScanScreenEvent) {
         when (viewEvent) {
             ScanScreenEvent.ClearAction -> viewAction = null
             ScanScreenEvent.OnInitFirebase -> onInitFirebase()
             ScanScreenEvent.OnStartScan -> onStartScan()
+            ScanScreenEvent.OnContinueScan -> onStartScan()
+            ScanScreenEvent.OnRetryFailed -> retryFailed()
+            ScanScreenEvent.OnCacheResetClick -> viewState = viewState.copy(isCacheResetDialogVisible = true)
+            ScanScreenEvent.OnCacheResetConfirm -> onCacheResetConfirm()
+            ScanScreenEvent.OnCacheResetDismiss ->
+                viewState = viewState.copy(isCacheResetDialogVisible = false)
             ScanScreenEvent.OnStopScan -> onStopScan()
             ScanScreenEvent.OnDeleteAllClick -> viewState = viewState.copy(isDeleteAllConfirmVisible = true)
             ScanScreenEvent.OnDeleteAllConfirm -> startDeletion(isRetry = false)
@@ -61,99 +65,32 @@ class ScanViewModel(
             ScanScreenEvent.OnDeleteSingleDismiss -> viewState = viewState.copy(isDeleteSingleConfirmVisible = false)
             is ScanScreenEvent.OnReadLimitChanged -> viewState = viewState.copy(readLimit = viewEvent.limit.coerceAtLeast(1))
             ScanScreenEvent.OnResetCounter -> onResetCounter()
-            ScanScreenEvent.OnResetAll -> onResetAll()
+            ScanScreenEvent.OnResetAll -> viewState = viewState.copy(isCacheResetDialogVisible = true)
             ScanScreenEvent.OnToggleRegisteredOnly ->
                 viewState = viewState.copy(showOnlyRegistered = !viewState.showOnlyRegistered)
-
             ScanScreenEvent.OnRestoreClick -> loadBackupEntries()
             ScanScreenEvent.OnRestoreDismiss -> viewState = restore.dismiss(viewState)
             is ScanScreenEvent.OnRestoreFilterChanged -> viewState = restore.filterChanged(viewState, viewEvent.filter)
             is ScanScreenEvent.OnRestoreSelectEntry ->
                 viewState = restore.selectEntry(viewState, viewEvent.entry)
             ScanScreenEvent.OnRestoreConfirm -> confirmRestore()
-
             ScanScreenEvent.OnActualizeClick -> loadOrphanedRegistryUsers()
             ScanScreenEvent.OnActualizeDismiss -> viewState = registryCleanup.dismiss(viewState)
             is ScanScreenEvent.OnActualizeFilterChanged -> viewState = registryCleanup.filterChanged(viewState, viewEvent.filter)
             ScanScreenEvent.OnActualizeRemoveAll -> removeAllOrphanedUsers()
             is ScanScreenEvent.OnActualizeRemoveSingle ->
                 removeSingleOrphanedUser(viewEvent.user.email)
-
             ScanScreenEvent.OnAuthCheckClick -> loadAuthOrphans()
             ScanScreenEvent.OnAuthCheckDismiss -> viewState = authCleanup.dismiss(viewState)
             is ScanScreenEvent.OnAuthCheckFilterChanged -> viewState = authCleanup.filterChanged(viewState, viewEvent.filter)
             ScanScreenEvent.OnAuthCheckDeleteAll -> deleteAllAuthOrphans()
             is ScanScreenEvent.OnAuthCheckDeleteSingle -> deleteSingleAuthOrphan(viewEvent.email)
-
             ScanScreenEvent.OnLostSearchClick -> viewState = lostSearch.open(viewState)
             ScanScreenEvent.OnLostSearchDismiss -> viewState = lostSearch.dismiss(viewState)
-            is ScanScreenEvent.OnLostSearchDatePickerOpen ->
-                viewState = lostSearch.datePickerOpen(viewState, viewEvent.target)
-            ScanScreenEvent.OnLostSearchDatePickerDismiss ->
-                viewState = lostSearch.datePickerDismiss(viewState)
-            is ScanScreenEvent.OnLostSearchStartDateChanged ->
-                viewState = viewState.copy(lostSearchStartDate = viewEvent.date)
-            is ScanScreenEvent.OnLostSearchEndDateChanged ->
-                viewState = viewState.copy(lostSearchEndDate = viewEvent.date)
-            is ScanScreenEvent.OnLostSearchCollectionFilterChanged ->
-                viewState = viewState.copy(lostSearchCollectionFilter = viewEvent.filter)
-            is ScanScreenEvent.OnLostSearchPeakMonthChanged ->
-                viewState = viewState.copy(lostSearchPeakMonth = viewEvent.date)
-            is ScanScreenEvent.OnLostSearchPeakMinDaysChanged ->
-                viewState = viewState.copy(lostSearchPeakMinDays = viewEvent.days.coerceIn(0, 31))
-            is ScanScreenEvent.OnLostSearchPeakMaxDaysChanged ->
-                viewState = viewState.copy(lostSearchPeakMaxDays = viewEvent.days.coerceIn(0, 31))
-            is ScanScreenEvent.OnLostSearchPeakMinConsecutiveChanged ->
-                viewState = viewState.copy(
-                    lostSearchPeakMinConsecutive = viewEvent.days.coerceIn(0, 31),
-                )
-            is ScanScreenEvent.OnLostSearchQuietToggle ->
-                viewState = viewState.copy(lostSearchQuietEnabled = viewEvent.enabled)
-            is ScanScreenEvent.OnLostSearchQuietFromChanged ->
-                viewState = viewState.copy(lostSearchQuietFrom = viewEvent.date)
-            is ScanScreenEvent.OnLostSearchQuietToChanged ->
-                viewState = viewState.copy(lostSearchQuietTo = viewEvent.date)
-            is ScanScreenEvent.OnLostSearchQuietMaxChanged ->
-                viewState = viewState.copy(
-                    lostSearchQuietMaxPerMonth = viewEvent.days.coerceIn(0, 31),
-                )
-            is ScanScreenEvent.OnLostSearchStartExactChanged ->
-                viewState = lostSearch.exactChanged(viewState, true, viewEvent.exact)
-            is ScanScreenEvent.OnLostSearchEndExactChanged ->
-                viewState = lostSearch.exactChanged(viewState, false, viewEvent.exact)
-            is ScanScreenEvent.OnLostSearchMonthsDialogOpen ->
-                viewState = lostSearch.monthsDialogOpen(viewState, viewEvent.forStart)
-            is ScanScreenEvent.OnLostSearchMonthsInputChanged ->
-                viewState = lostSearch.monthsInputChanged(viewState, viewEvent.value)
-            ScanScreenEvent.OnLostSearchMonthsConfirm ->
-                viewState = lostSearch.monthsConfirm(viewState)
-            ScanScreenEvent.OnLostSearchMonthsDismiss ->
-                viewState = lostSearch.monthsDismiss(viewState)
-            is ScanScreenEvent.OnLostSearchAddDay ->
-                viewState = lostSearch.addDay(viewState, viewEvent.date)
-            is ScanScreenEvent.OnLostSearchRemoveDay -> viewState = viewState.copy(
-                lostSearchExpectedDays = viewState.lostSearchExpectedDays.filterNot {
-                    it.date == viewEvent.date
-                },
-            )
-            is ScanScreenEvent.OnLostSearchDayExactChanged ->
-                viewState = lostSearch.dayExactChanged(viewState, viewEvent.date, viewEvent.exact)
-            is ScanScreenEvent.OnLostSearchDayToleranceChanged ->
-                viewState = lostSearch.dayToleranceChanged(
-                    viewState,
-                    viewEvent.date,
-                    viewEvent.tolerance,
-                )
-            is ScanScreenEvent.OnLostSearchDayDrinkTypeChanged ->
-                viewState = lostSearch.dayDrinkTypeChanged(
-                    viewState,
-                    viewEvent.date,
-                    viewEvent.drinkType,
-                )
             ScanScreenEvent.OnLostSearchRun -> runLostSearch()
+            else -> viewState = lostSearch.applyEvent(viewState, viewEvent)
         }
     }
-
     private fun loadSavedData() {
         withViewModelScope {
             scanRepository.getInactiveUsers().collectLatest { result ->
@@ -177,6 +114,11 @@ class ScanViewModel(
             }
         }
         withViewModelScope {
+            scanRepository.getCacheProgress().collectLatest { progress ->
+                viewState = cache.applyProgress(viewState, progress)
+            }
+        }
+        withViewModelScope {
             scanRepository.getDeletionProgress().collectLatest { (deleted, total) ->
                 viewState = viewState.copy(
                     isDeleting = total > 0,
@@ -186,7 +128,6 @@ class ScanViewModel(
             }
         }
     }
-
     private fun onInitFirebase() {
         viewState = viewState.copy(isInitializingFirebase = true)
         withViewModelScope {
@@ -203,7 +144,6 @@ class ScanViewModel(
             }
         }
     }
-
     private fun onStartScan() {
         viewState = viewState.copy(
             isScanning = true,
@@ -214,7 +154,11 @@ class ScanViewModel(
             scanRepository.startScan(maxReads = viewState.readLimit)
                 .onSuccess {
                     viewState = viewState.copy(isScanning = false)
-                    viewAction = ScanScreenAction.ShowScanComplete
+                    viewAction = if (viewState.cacheDocumentsFailed > 0) {
+                        ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
+                    } else {
+                        ScanScreenAction.ShowScanComplete
+                    }
                 }
                 .onError { error ->
                     println("[ViewModel] Scan error: $error")
@@ -223,23 +167,20 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun scanActionFor(error: Error): ScanScreenAction = when (error) {
         is ScanError -> when (error) {
             ScanError.DailyLimitReached -> ScanScreenAction.ShowDailyLimitReached(viewState.maxReads)
-            ScanError.ScanStopped -> ScanScreenAction.ShowScanStopped
+            ScanError.ScanStopped -> ScanScreenAction.ShowScanAutoStopped(viewState.cacheStopReason)
             ScanError.FirebaseNotInitialized -> ScanScreenAction.FirebaseNotInitialized
             else -> ScanScreenAction.ShowError(error.name)
         }
         else -> ScanScreenAction.UnknownError
     }
-
     private fun onStopScan() {
         withViewModelScope {
             scanRepository.stopScan()
         }
     }
-
     private fun startDeletion(isRetry: Boolean) {
         if (isRetry && viewState.isDeleting) return
         viewState = if (isRetry) deletion.startRetry(viewState) else deletion.startDeleteAll(viewState)
@@ -260,7 +201,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun exportFailedUsers() {
         withViewModelScope {
             deletion.exportFailedUsers(viewState.failedDeletionUsers)
@@ -268,7 +208,6 @@ class ScanViewModel(
                 .onError { viewState = deletion.applyExportError(viewState) }
         }
     }
-
     private fun onDeleteSingleConfirm() {
         val user = viewState.selectedUser ?: return
         viewState = viewState.copy(isDeleteSingleConfirmVisible = false)
@@ -283,7 +222,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun onResetCounter() {
         withViewModelScope {
             scanRepository.resetCounter()
@@ -299,19 +237,24 @@ class ScanViewModel(
                 }
         }
     }
-
-    private fun onResetAll() {
+    private fun onCacheResetConfirm() {
+        viewState = viewState.copy(isCacheResetDialogVisible = false)
         withViewModelScope {
-            scanRepository.resetAll()
+            cache.reset()
                 .onSuccess {
-                    viewState = ScanScreenState(
-                        readLimit = viewState.readLimit,
-                        isInitializingFirebase = false,
-                    )
+                    viewState = cache.cleared(viewState)
+                    viewAction = ScanScreenAction.ShowCacheResetDone
                 }
+                .onError { viewAction = ScanScreenAction.ShowError(it.toString()) }
         }
     }
-
+    private fun retryFailed() {
+        withViewModelScope {
+            cache.retryFailed()
+                .onSuccess { onStartScan() }
+                .onError { viewAction = ScanScreenAction.ShowError(it.toString()) }
+        }
+    }
     private fun loadBackupEntries() {
         withViewModelScope {
             restore.loadEntries()
@@ -321,7 +264,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun confirmRestore() {
         val entry: BackupEntry = viewState.selectedBackupEntry ?: return
         viewState = restore.startRestore(viewState)
@@ -329,7 +271,11 @@ class ScanViewModel(
             restore.restore(entry)
                 .onSuccess {
                     viewState = restore.applySuccess(viewState)
-                    viewAction = ScanScreenAction.ShowRestoreComplete(entry.user.id)
+                    viewAction = if (entry.snapshot?.uid.isNullOrBlank()) {
+                        ScanScreenAction.ShowRestoreUidUnknown(entry.user.id)
+                    } else {
+                        ScanScreenAction.ShowRestoreComplete(entry.user.id)
+                    }
                 }
                 .onError { error ->
                     viewState = restore.stopRestoring(viewState)
@@ -337,7 +283,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun loadOrphanedRegistryUsers() {
         viewState = registryCleanup.show(viewState)
         withViewModelScope {
@@ -351,7 +296,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun removeAllOrphanedUsers() {
         val users = viewState.orphanedRegistryUsers
         if (users.isEmpty()) return
@@ -368,7 +312,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun removeSingleOrphanedUser(email: String) {
         withViewModelScope {
             registryCleanup.removeSingle(email)
@@ -381,7 +324,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun loadAuthOrphans() {
         viewState = authCleanup.show(viewState)
         withViewModelScope {
@@ -395,7 +337,6 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun deleteAllAuthOrphans() {
         viewState = authCleanup.startDeleteAll(viewState)
         withViewModelScope {
@@ -404,7 +345,6 @@ class ScanViewModel(
             viewAction = ScanScreenAction.ShowAuthCheckComplete(deleted)
         }
     }
-
     private fun deleteSingleAuthOrphan(email: String) {
         withViewModelScope {
             authCleanup.deleteSingle(email)
@@ -417,13 +357,12 @@ class ScanViewModel(
                 }
         }
     }
-
     private fun runLostSearch() {
         if (viewState.isLostSearchRunning || !lostSearch.canRun(viewState)) return
         val (prepared, criteria) = lostSearch.prepareRun(viewState)
         viewState = prepared
         withViewModelScope {
-            lostSearch.search(criteria, viewState.readLimit)
+            lostSearch.search(criteria)
                 .onSuccess { result ->
                     viewState = lostSearch.applyResult(viewState, result)
                 }
