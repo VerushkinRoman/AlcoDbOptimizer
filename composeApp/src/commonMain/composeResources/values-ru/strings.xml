@@ -5,9 +5,13 @@
     <string name="start_scan">Начать сканирование</string>
     <string name="continue_scan">Продолжить сканирование</string>
     <string name="stop">Остановить</string>
+    <string name="pause">Пауза</string>
+    <string name="resume">Продолжить</string>
+    <string name="paused">Пауза</string>
     <string name="scanning">Сканирование...</string>
+    <string name="manifest_phase_format">Обход структуры: %1$d найдено</string>
 
-    <string name="collections_format">Коллекции: %1$d/%2$d</string>
+    <string name="collections_format">Календари: %1$d/%2$d</string>
     <string name="reads_format">Использовано чтений: %1$d/%2$d (дневной лимит)</string>
     <string name="read_limit_label">Лимит чтений:</string>
 
@@ -42,6 +46,17 @@
     <string name="firebase_init_failed">Ошибка инициализации Firebase.</string>
     <string name="error_firebase_not_initialized">Firebase не инициализирован</string>
     <string name="error_unknown">Неизвестная ошибка</string>
+    <string name="error_firestore_quota">Firestore: превышена дневная квота. Попробуйте позже или включите биллинг.</string>
+    <string name="error_firestore_permission">Firestore: нет доступа. Проверьте ключ сервисного аккаунта.</string>
+    <string name="error_firestore_unavailable">Firestore: сервис недоступен. Проверьте интернет.</string>
+    <string name="error_read_failed">Не удалось прочитать данные из Firestore.</string>
+    <string name="error_delete_failed">Не удалось удалить данные.</string>
+    <string name="error_save_progress">Не удалось сохранить прогресс.</string>
+    <string name="error_no_data">Нет данных для операции.</string>
+    <string name="error_daily_limit_plain">Достигнут дневной лимит чтений.</string>
+    <string name="session_messages">Сообщения (%1$d)</string>
+    <string name="session_messages_title">Сообщения за сессию</string>
+    <string name="session_messages_empty">Сообщений пока нет</string>
     <string name="firebase_not_initialized">Firebase не инициализирован</string>
 
     <string name="value_unknown">Неизвестно</string>
@@ -138,7 +153,7 @@
     <string name="lost_search_peak_result">Пиковый месяц: %1$d дней, максимум подряд: %2$d</string>
     <string name="lost_search_remove_date">Удалить дату</string>
     <string name="cache_title">Кэш</string>
-    <string name="cache_percent">Полный кэш: %1$d%%</string>
+    <string name="cache_percent">Полный кэш: %1$d%</string>
     <string name="cache_calendars">Календари: %1$d%% (%2$d/%3$d)</string>
     <string name="cache_documents">Документы: %1$d/%2$d, с ошибкой: %3$d</string>
     <string name="cache_users_days">Пользователи: %1$d, записи дней: %2$d</string>

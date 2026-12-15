@@ -20,7 +20,7 @@ class DocumentLoaderTest {
             readError = DataError.ReadError
         }
 
-        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100)
+        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100, PassControl())
 
         assertEquals(4, result.readsUsed)
         assertEquals(0, result.failed)
@@ -35,7 +35,7 @@ class DocumentLoaderTest {
         }
         val firestore = TestFirestore().apply { failReads = 100 }
 
-        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100)
+        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100, PassControl())
 
         assertEquals(LoadStop.SuspectedLimit, result.stop)
         assertEquals(15, result.readsUsed)
@@ -52,7 +52,7 @@ class DocumentLoaderTest {
             readError = DataError.QuotaExceeded
         }
 
-        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100)
+        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100, PassControl())
 
         assertEquals(LoadStop.SuspectedLimit, result.stop)
         assertEquals(1, result.readsUsed)
@@ -68,7 +68,7 @@ class DocumentLoaderTest {
             readError = DataError.PermissionDenied
         }
 
-        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100)
+        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 100, PassControl())
 
         assertEquals(LoadStop.PermissionDenied, result.stop)
         assertEquals(1, result.readsUsed)

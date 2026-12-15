@@ -26,11 +26,16 @@ internal class ScanCacheDataSourceImpl(
     private val dispatchers: Dispatchers,
 ) : ScanCacheDataSource {
 
-    override suspend fun openPass(readsDay: Long, readsToday: Int): EmptyResult<Error> = write {
+    override suspend fun openPass(
+        readsDay: Long,
+        readsToday: Int,
+        maxReads: Int,
+    ): EmptyResult<Error> = write {
         database.scanPassQueries.openPass(
             startedAt = now(),
             readsDay = readsDay,
             readsToday = readsToday.toLong(),
+            maxReads = maxReads.toLong(),
         )
     }
 
@@ -44,6 +49,7 @@ internal class ScanCacheDataSourceImpl(
                 readsDay = pass.reads_day,
                 readsToday = pass.reads_today.toInt(),
                 stopReason = pass.stop_reason,
+                maxReads = pass.max_reads.toInt(),
             )
         }
     }
@@ -54,6 +60,14 @@ internal class ScanCacheDataSourceImpl(
 
     override suspend fun markRunning(): EmptyResult<Error> = write {
         database.scanPassQueries.markRunning()
+    }
+
+    override suspend fun pausePass(): EmptyResult<Error> = write {
+        database.scanPassQueries.pausePass()
+    }
+
+    override suspend fun resumePass(): EmptyResult<Error> = write {
+        database.scanPassQueries.resumePass()
     }
 
     override suspend fun updateReads(readsUsed: Int, readsToday: Int): EmptyResult<Error> = write {
@@ -99,6 +113,26 @@ internal class ScanCacheDataSourceImpl(
             .map(::toManifestObject)
     }
 
+    override suspend fun nextPendingCollection(): Result<ManifestObject?, Error> = read {
+        database.scanObjectQueries.nextPendingCollection()
+            .executeAsOneOrNull()
+            ?.let(::toManifestObject)
+    }
+
+    override suspend fun markCollectionDone(path: String, at: Long): EmptyResult<Error> = write {
+        database.scanObjectQueries.markCollectionDone(updatedAt = at, path = path)
+    }
+
+    override suspend fun allObjectPaths(): Result<List<String>, Error> = read {
+        database.scanObjectQueries.allObjectPaths().executeAsList()
+    }
+
+    override suspend fun deleteObjects(paths: List<String>): EmptyResult<Error> = write {
+        for (path in paths) {
+            database.scanObjectQueries.deleteObject(path)
+        }
+    }
+
     override suspend fun markDone(path: String, at: Long): EmptyResult<Error> = write {
         database.scanObjectQueries.markDone(updatedAt = at, path = path)
     }
@@ -130,12 +164,14 @@ internal class ScanCacheDataSourceImpl(
         val calendarStatuses = database.scanObjectQueries.countCalendarsByStatus()
             .executeAsList()
             .associate { it.status to it.count.toInt() }
+        val objects = database.scanObjectQueries.countObjects().executeAsOne().toInt()
         CacheCounts(
             documentsTotal = documents,
             documentsDone = documentStatuses[STATUS_DONE] ?: 0,
             documentsFailed = documentStatuses[STATUS_FAILED] ?: 0,
             calendarsTotal = calendars,
             calendarsDone = calendarStatuses[STATUS_DONE] ?: 0,
+            objectsTotal = objects,
         )
     }
 
@@ -356,6 +392,7 @@ internal class ScanCacheDataSourceImpl(
         }
     }
 
+
     private fun now(): Long = Clock.System.now().toEpochMilliseconds()
 
     private companion object {
@@ -369,6 +406,7 @@ internal val CachePassState.recordValue: String
         CachePassState.Idle -> "idle"
         CachePassState.Manifest -> "manifest"
         CachePassState.Running -> "running"
+        CachePassState.Paused -> "paused"
         CachePassState.Complete -> "complete"
         CachePassState.CompleteWithErrors -> "complete_with_errors"
         CachePassState.Stopped -> "stopped"

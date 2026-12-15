@@ -23,6 +23,12 @@ WHERE status = 'pending' AND kind = 'document'
 ORDER BY priority ASC, path ASC
 LIMIT :limit;
 
+nextPendingCollection:
+SELECT * FROM scan_object
+WHERE status = 'pending' AND kind = 'collection'
+ORDER BY priority ASC, path ASC
+LIMIT 1;
+
 nextFailed:
 SELECT * FROM scan_object
 WHERE status = 'failed' AND kind = 'document'
@@ -32,6 +38,11 @@ LIMIT :limit;
 markDone:
 UPDATE scan_object
 SET status = 'done', attempts = attempts + 1, last_error = NULL, updated_at = :updatedAt
+WHERE path = :path;
+
+markCollectionDone:
+UPDATE scan_object
+SET status = 'done', updated_at = :updatedAt
 WHERE path = :path;
 
 markFailed:
@@ -49,6 +60,15 @@ GROUP BY status;
 
 countDocuments:
 SELECT COUNT(*) FROM scan_object WHERE kind = 'document';
+
+countObjects:
+SELECT COUNT(*) FROM scan_object;
+
+allObjectPaths:
+SELECT path FROM scan_object;
+
+deleteObject:
+DELETE FROM scan_object WHERE path = :path;
 
 countCalendars:
 SELECT COUNT(*) FROM scan_object WHERE kind = 'document' AND name = 'Dates';

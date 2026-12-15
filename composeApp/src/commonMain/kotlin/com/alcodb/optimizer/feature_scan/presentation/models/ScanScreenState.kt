@@ -30,6 +30,9 @@ fun ScanScreenState.canRunLostSearch(): Boolean {
 data class ScanScreenState(
     val inactiveUsers: List<InactiveUser> = emptyList(),
     val isScanning: Boolean = false,
+    val isPaused: Boolean = false,
+    val isManifestPhase: Boolean = false,
+    val scanObjectsFound: Int = 0,
     val isDeleting: Boolean = false,
     val deletedCount: Int = 0,
     val deletionTotal: Int = 0,
@@ -102,10 +105,13 @@ data class ScanScreenState(
     val cacheCalendarsDone: Int = 0,
     val cacheUsersCount: Int = 0,
     val cacheDayRecordsCount: Int = 0,
+    val cacheObjectsFound: Int = 0,
     val cachePercent: Int = 0,
     val cacheCalendarsPercent: Int = 0,
     val cacheLastFullPassAt: Long = 0L,
     val cacheState: CachePassState = CachePassState.Idle,
     val cacheStopReason: CacheStopReason? = null,
     val isCacheResetDialogVisible: Boolean = false,
+    val sessionMessages: List<String> = emptyList(),
+    val isSessionMessagesDialogVisible: Boolean = false,
 )

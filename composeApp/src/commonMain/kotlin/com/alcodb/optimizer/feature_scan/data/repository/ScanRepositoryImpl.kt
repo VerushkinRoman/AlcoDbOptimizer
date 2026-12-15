@@ -103,12 +103,15 @@ internal class ScanRepositoryImpl(
 
     override fun getScanProgress(): Flow<ScanProgressState> = flow {
         while (true) {
-            val progress = cacheRepository.progress(0).getOrNull()
+            val progress = cacheRepository.progress().getOrNull()
             val maxReads = progress?.maxReads?.takeIf { it > 0 } ?: 1000
             emit(
                 ScanProgressState(
                     isScanning = progress?.state == CachePassState.Manifest ||
                         progress?.state == CachePassState.Running,
+                    isPaused = progress?.state == CachePassState.Paused,
+                    isManifestPhase = progress?.isManifestPhase == true,
+                    objectsFound = progress?.objectsFound ?: 0,
                     collectionsTotal = progress?.calendarsTotal ?: 0,
                     collectionsProcessed = progress?.calendarsDone ?: 0,
                     readsUsed = progress?.readsUsed ?: 0,
@@ -125,7 +128,7 @@ internal class ScanRepositoryImpl(
 
     override fun getCacheProgress(): Flow<CacheProgress> = flow {
         while (true) {
-            emit(cacheRepository.progress(0).getOrNull() ?: CacheProgress())
+            emit(cacheRepository.progress().getOrNull() ?: CacheProgress())
             delay(1_000)
         }
     }
@@ -137,6 +140,10 @@ internal class ScanRepositoryImpl(
     override suspend fun startScan(maxReads: Int): EmptyResult<Error> = runner.startScan(maxReads)
 
     override suspend fun stopScan(): EmptyResult<Error> = runner.stopScan()
+
+    override suspend fun pauseScan(): EmptyResult<Error> = runner.pauseScan()
+
+    override suspend fun resumeScan(): EmptyResult<Error> = runner.resumeScan()
 
     override suspend fun deleteAllInactiveUsers(): Result<DeleteAllResult, Error> =
         deletion.deleteAllInactiveUsers()

@@ -69,8 +69,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
                 Result.Success(firestore.listCollections().map { it.id })
-            } catch (_: Exception) {
-                Result.Error(DataError.ReadError)
+            } catch (e: Exception) {
+                println("[Firestore] listCollections failed: ${e.message}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -82,8 +83,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
                 Result.Success(firestore.collection(collectionPath).listDocuments().map { it.id })
-            } catch (_: Exception) {
-                Result.Error(DataError.ReadError)
+            } catch (e: Exception) {
+                println("[Firestore] listDocuments('$collectionPath') failed: ${e.message}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -92,8 +94,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
                 Result.Success(firestore.document(documentPath).listCollections().map { it.path })
-            } catch (_: Exception) {
-                Result.Error(DataError.ReadError)
+            } catch (e: Exception) {
+                println("[Firestore] listSubcollections('$documentPath') failed: ${e.message}")
+                Result.Error(mapReadError(e))
             }
         }
 

@@ -18,6 +18,15 @@ import alcodboptimizer.composeapp.generated.resources.cache_stop_service_unavail
 import alcodboptimizer.composeapp.generated.resources.cache_stop_user_stopped
 import alcodboptimizer.composeapp.generated.resources.cache_stop_unknown
 import alcodboptimizer.composeapp.generated.resources.error_unknown
+import alcodboptimizer.composeapp.generated.resources.error_firestore_quota
+import alcodboptimizer.composeapp.generated.resources.error_firestore_permission
+import alcodboptimizer.composeapp.generated.resources.error_firestore_unavailable
+import alcodboptimizer.composeapp.generated.resources.error_read_failed
+import alcodboptimizer.composeapp.generated.resources.error_delete_failed
+import alcodboptimizer.composeapp.generated.resources.error_save_progress
+import alcodboptimizer.composeapp.generated.resources.error_no_data
+import alcodboptimizer.composeapp.generated.resources.error_daily_limit_plain
+import alcodboptimizer.composeapp.generated.resources.delete_failed_export_error
 import alcodboptimizer.composeapp.generated.resources.firebase_init_failed
 import alcodboptimizer.composeapp.generated.resources.firebase_initialized
 import alcodboptimizer.composeapp.generated.resources.restore_complete
@@ -40,13 +49,36 @@ import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteFailedDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteSingleConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.LostSearchDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.RestoreDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.SessionMessagesDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.UserDetailDialog
+import com.alcodb.optimizer.common.domain.utils.DataError
+import com.alcodb.optimizer.common.domain.utils.Error
+import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import com.alcodb.optimizer.feature_scan.presentation.ScanViewModel
 import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenAction
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
+
+private fun errorResource(error: Error): StringResource = when (error) {
+    ScanError.FirebaseNotInitialized, DataError.NotInitialized ->
+        Res.string.error_firebase_not_initialized
+    ScanError.QuotaExceeded, DataError.QuotaExceeded -> Res.string.error_firestore_quota
+    ScanError.PermissionDenied, DataError.PermissionDenied ->
+        Res.string.error_firestore_permission
+    ScanError.ServiceUnavailable, DataError.Unavailable ->
+        Res.string.error_firestore_unavailable
+    ScanError.FailedToReadDatabase, DataError.ReadError -> Res.string.error_read_failed
+    ScanError.FailedToDeleteUser, DataError.DeleteError -> Res.string.error_delete_failed
+    ScanError.FailedToLoadProgress, ScanError.FailedToSaveProgress, DataError.WriteError ->
+        Res.string.error_save_progress
+    ScanError.FailedToExportUsers -> Res.string.delete_failed_export_error
+    ScanError.NoDataAvailable -> Res.string.error_no_data
+    ScanError.DailyLimitReached -> Res.string.error_daily_limit_plain
+    ScanError.ScanStopped -> Res.string.scan_stopped
+    else -> Res.string.error_unknown
+}
 
 private fun stopReasonResource(reason: CacheStopReason?): StringResource = when (reason) {
     CacheStopReason.DailyLimit -> Res.string.cache_stop_daily_limit
@@ -69,7 +101,7 @@ fun ScanScreen(
     LaunchedEffect(action) {
         action?.let { currentAction ->
             val message = when (currentAction) {
-                is ScanScreenAction.ShowError -> currentAction.message
+                is ScanScreenAction.ShowError -> getString(errorResource(currentAction.error))
                 ScanScreenAction.ShowScanComplete -> getString(Res.string.scan_complete, state.inactiveUsers.size)
                 ScanScreenAction.ShowScanStopped -> getString(Res.string.scan_stopped)
                 is ScanScreenAction.ShowDailyLimitReached -> getString(Res.string.daily_limit_reached, currentAction.limit)
@@ -100,6 +132,7 @@ fun ScanScreen(
                 is ScanScreenAction.ShowActualizeComplete -> getString(Res.string.actualize_complete, currentAction.removedCount)
                 is ScanScreenAction.ShowAuthCheckComplete -> getString(Res.string.auth_check_complete, currentAction.removedCount)
             }
+            viewModel.obtainEvent(ScanScreenEvent.OnMessageLogged(message))
             snackbarHostState.showSnackbar(message)
             viewModel.obtainEvent(ScanScreenEvent.ClearAction)
         }
@@ -116,6 +149,7 @@ fun ScanScreen(
     LostSearchDialog(state = state, onEvent = onEvent)
     AuthOrphanDialog(state = state, onEvent = onEvent)
     CacheResetDialog(state = state, onEvent = onEvent)
+    SessionMessagesDialog(state = state, onEvent = onEvent)
 
     ScanScreenContent(
         state = state,

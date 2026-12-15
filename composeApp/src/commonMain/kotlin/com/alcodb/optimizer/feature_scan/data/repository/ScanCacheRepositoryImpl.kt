@@ -116,16 +116,26 @@ internal class ScanCacheRepositoryImpl(
         return failure?.let { Result.Error(it) } ?: EmptySuccessResult
     }
 
-    override suspend fun progress(maxReads: Int): Result<CacheProgress, Error> =
-        progressReader.read(maxReads)
+    override suspend fun progress(): Result<CacheProgress, Error> = progressReader.read()
 
-    override suspend fun openPass(readsDay: Long, readsToday: Int): EmptyResult<Error> =
-        dataSource.openPass(readsDay = readsDay, readsToday = readsToday)
+    override suspend fun openPass(
+        readsDay: Long,
+        readsToday: Int,
+        maxReads: Int,
+    ): EmptyResult<Error> = dataSource.openPass(
+        readsDay = readsDay,
+        readsToday = readsToday,
+        maxReads = maxReads,
+    )
 
     override suspend fun currentPass(): Result<CachePassRecord?, Error> = dataSource.currentPass()
 
     override suspend fun markManifestReady(at: Long): EmptyResult<Error> =
         dataSource.markManifestReady(at)
+
+    override suspend fun pausePass(): EmptyResult<Error> = dataSource.pausePass()
+
+    override suspend fun resumePass(): EmptyResult<Error> = dataSource.resumePass()
 
     override suspend fun updateReads(readsUsed: Int, readsToday: Int): EmptyResult<Error> =
         dataSource.updateReads(readsUsed = readsUsed, readsToday = readsToday)
@@ -144,6 +154,23 @@ internal class ScanCacheRepositoryImpl(
 
     override suspend fun nextFailed(limit: Int): Result<List<ManifestObject>, Error> =
         dataSource.nextFailed(limit)
+
+    override suspend fun nextPendingCollection(): Result<ManifestObject?, Error> =
+        dataSource.nextPendingCollection()
+
+    override suspend fun markCollectionDone(path: String, at: Long): EmptyResult<Error> =
+        dataSource.markCollectionDone(path = path, at = at)
+
+    override suspend fun purgePhantomObjects(): Result<Int, Error> {
+        val paths = when (val result = dataSource.allObjectPaths()) {
+            is Result.Error -> return result
+            is Result.Success -> result.data
+        }
+        val phantoms = paths.filter(::isPhantomPath)
+        if (phantoms.isEmpty()) return Result.Success(0)
+        val deleted = dataSource.deleteObjects(phantoms)
+        return if (deleted is Result.Error) Result.Error(deleted.error) else Result.Success(phantoms.size)
+    }
 
     override suspend fun markDone(path: String, at: Long): EmptyResult<Error> =
         dataSource.markDone(path = path, at = at)

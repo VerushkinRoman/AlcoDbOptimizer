@@ -5,9 +5,13 @@
     <string name="start_scan">Start Scan</string>
     <string name="continue_scan">Continue Scan</string>
     <string name="stop">Stop</string>
+    <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
+    <string name="paused">Paused</string>
     <string name="scanning">Scanning...</string>
+    <string name="manifest_phase_format">Scanning structure: %1$d found</string>
 
-    <string name="collections_format">Collections: %1$d/%2$d</string>
+    <string name="collections_format">Calendars: %1$d/%2$d</string>
     <string name="reads_format">Reads used: %1$d/%2$d (daily limit)</string>
     <string name="read_limit_label">Read limit:</string>
 
@@ -42,6 +46,17 @@
     <string name="firebase_init_failed">Failed to initialize Firebase.</string>
     <string name="error_firebase_not_initialized">Firebase not initialized</string>
     <string name="error_unknown">Unknown error</string>
+    <string name="error_firestore_quota">Firestore: daily quota exceeded. Try again later or enable billing.</string>
+    <string name="error_firestore_permission">Firestore: access denied. Check the service account key.</string>
+    <string name="error_firestore_unavailable">Firestore: service unavailable. Check your internet connection.</string>
+    <string name="error_read_failed">Failed to read data from Firestore.</string>
+    <string name="error_delete_failed">Failed to delete data.</string>
+    <string name="error_save_progress">Failed to save progress.</string>
+    <string name="error_no_data">No data for this operation.</string>
+    <string name="error_daily_limit_plain">Daily read limit reached.</string>
+    <string name="session_messages">Messages (%1$d)</string>
+    <string name="session_messages_title">Session messages</string>
+    <string name="session_messages_empty">No messages yet</string>
     <string name="firebase_not_initialized">Firebase not initialized</string>
 
     <string name="value_unknown">Unknown</string>
@@ -138,7 +153,7 @@
     <string name="lost_search_peak_result">Peak month: %1$d days, longest run: %2$d</string>
     <string name="lost_search_remove_date">Remove date</string>
     <string name="cache_title">Cache</string>
-    <string name="cache_percent">Full cache: %1$d%%</string>
+    <string name="cache_percent">Full cache: %1$d%</string>
     <string name="cache_calendars">Calendars: %1$d%% (%2$d/%3$d)</string>
     <string name="cache_documents">Documents: %1$d/%2$d, failed: %3$d</string>
     <string name="cache_users_days">Users: %1$d, day records: %2$d</string>

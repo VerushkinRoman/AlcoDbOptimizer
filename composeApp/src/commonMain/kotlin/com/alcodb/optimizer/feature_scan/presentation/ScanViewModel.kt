@@ -4,6 +4,7 @@ import com.alcodb.optimizer.common.domain.utils.onError
 import com.alcodb.optimizer.common.domain.utils.onSuccess
 import com.alcodb.optimizer.common.presentation.utils.BaseSharedViewModel
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
+import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
 import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.AuthCleanupCoordinator
@@ -42,7 +43,15 @@ class ScanViewModel(
             ScanScreenEvent.OnCacheResetConfirm -> onCacheResetConfirm()
             ScanScreenEvent.OnCacheResetDismiss ->
                 viewState = viewState.copy(isCacheResetDialogVisible = false)
-            ScanScreenEvent.OnStopScan -> onStopScan()
+            ScanScreenEvent.OnStopScan -> {
+                viewState = viewState.copy(isScanning = false, isPaused = false)
+                withViewModelScope { scanRepository.stopScan() }
+            }
+            ScanScreenEvent.OnPauseScan -> {
+                viewState = viewState.copy(isScanning = false, isPaused = true)
+                withViewModelScope { scanRepository.pauseScan() }
+            }
+            ScanScreenEvent.OnResumeScan -> onResumeScan()
             ScanScreenEvent.OnDeleteAllClick -> viewState = viewState.copy(isDeleteAllConfirmVisible = true)
             ScanScreenEvent.OnDeleteAllConfirm -> startDeletion(isRetry = false)
             ScanScreenEvent.OnDeleteAllDismiss -> viewState = viewState.copy(isDeleteAllConfirmVisible = false)
@@ -88,6 +97,16 @@ class ScanViewModel(
             ScanScreenEvent.OnLostSearchClick -> viewState = lostSearch.open(viewState)
             ScanScreenEvent.OnLostSearchDismiss -> viewState = lostSearch.dismiss(viewState)
             ScanScreenEvent.OnLostSearchRun -> runLostSearch()
+            is ScanScreenEvent.OnMessageLogged -> {
+                viewState = viewState.copy(
+                    sessionMessages = (viewState.sessionMessages + viewEvent.message)
+                        .takeLast(MAX_SESSION_MESSAGES),
+                )
+            }
+            ScanScreenEvent.OnSessionMessagesClick ->
+                viewState = viewState.copy(isSessionMessagesDialogVisible = true)
+            ScanScreenEvent.OnSessionMessagesDismiss ->
+                viewState = viewState.copy(isSessionMessagesDialogVisible = false)
             else -> viewState = lostSearch.applyEvent(viewState, viewEvent)
         }
     }
@@ -103,6 +122,9 @@ class ScanViewModel(
             scanRepository.getScanProgress().collectLatest { progress ->
                 viewState = viewState.copy(
                     isScanning = progress.isScanning,
+                    isPaused = progress.isPaused,
+                    isManifestPhase = progress.isManifestPhase,
+                    scanObjectsFound = progress.objectsFound,
                     collectionsTotal = progress.collectionsTotal,
                     collectionsProcessed = progress.collectionsProcessed,
                     readsUsed = progress.readsUsed,
@@ -147,40 +169,48 @@ class ScanViewModel(
     private fun onStartScan() {
         viewState = viewState.copy(
             isScanning = true,
+            isPaused = false,
+            errorMessage = null,
+            maxReads = viewState.readLimit,
+        )
+        withViewModelScope { runScan() }
+    }
+
+    private fun onResumeScan() {
+        viewState = viewState.copy(
+            isScanning = true,
+            isPaused = false,
             errorMessage = null,
             maxReads = viewState.readLimit,
         )
         withViewModelScope {
-            scanRepository.startScan(maxReads = viewState.readLimit)
-                .onSuccess {
-                    viewState = viewState.copy(isScanning = false)
-                    viewAction = if (viewState.cacheDocumentsFailed > 0) {
-                        ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
-                    } else {
-                        ScanScreenAction.ShowScanComplete
-                    }
+            scanRepository.resumeScan()
+            runScan()
+        }
+    }
+
+    private suspend fun runScan() {
+        scanRepository.startScan(maxReads = viewState.readLimit)
+            .onSuccess {
+                viewState = viewState.copy(isScanning = false)
+                if (viewState.isPaused) return@onSuccess
+                viewAction = if (viewState.cacheDocumentsFailed > 0) {
+                    ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
+                } else {
+                    ScanScreenAction.ShowScanComplete
                 }
-                .onError { error ->
-                    println("[ViewModel] Scan error: $error")
-                    viewState = viewState.copy(isScanning = false)
-                    viewAction = scanActionFor(error)
+            }
+            .onError { error ->
+                println("[ViewModel] Scan error: $error")
+                viewState = viewState.copy(isScanning = false)
+                viewAction = if (error == ScanError.ScanPaused) {
+                    null
+                } else {
+                    scanActionFor(error, viewState.maxReads, viewState.cacheStopReason)
                 }
-        }
+            }
     }
-    private fun scanActionFor(error: Error): ScanScreenAction = when (error) {
-        is ScanError -> when (error) {
-            ScanError.DailyLimitReached -> ScanScreenAction.ShowDailyLimitReached(viewState.maxReads)
-            ScanError.ScanStopped -> ScanScreenAction.ShowScanAutoStopped(viewState.cacheStopReason)
-            ScanError.FirebaseNotInitialized -> ScanScreenAction.FirebaseNotInitialized
-            else -> ScanScreenAction.ShowError(error.name)
-        }
-        else -> ScanScreenAction.UnknownError
-    }
-    private fun onStopScan() {
-        withViewModelScope {
-            scanRepository.stopScan()
-        }
-    }
+    
     private fun startDeletion(isRetry: Boolean) {
         if (isRetry && viewState.isDeleting) return
         viewState = if (isRetry) deletion.startRetry(viewState) else deletion.startDeleteAll(viewState)
@@ -197,7 +227,7 @@ class ScanViewModel(
                     }
                 }
                 .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -218,7 +248,7 @@ class ScanViewModel(
                     viewAction = ScanScreenAction.ShowUserDeleted(user.id)
                 }
                 .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -245,14 +275,14 @@ class ScanViewModel(
                     viewState = cache.cleared(viewState)
                     viewAction = ScanScreenAction.ShowCacheResetDone
                 }
-                .onError { viewAction = ScanScreenAction.ShowError(it.toString()) }
+                .onError { viewAction = ScanScreenAction.ShowError(it) }
         }
     }
     private fun retryFailed() {
         withViewModelScope {
             cache.retryFailed()
                 .onSuccess { onStartScan() }
-                .onError { viewAction = ScanScreenAction.ShowError(it.toString()) }
+                .onError { viewAction = ScanScreenAction.ShowError(it) }
         }
     }
     private fun loadBackupEntries() {
@@ -260,7 +290,7 @@ class ScanViewModel(
             restore.loadEntries()
                 .onSuccess { entries -> viewState = restore.show(viewState, entries) }
                 .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -279,7 +309,7 @@ class ScanViewModel(
                 }
                 .onError { error ->
                     viewState = restore.stopRestoring(viewState)
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -292,7 +322,7 @@ class ScanViewModel(
                 }
                 .onError { error ->
                     viewState = registryCleanup.stopLoading(viewState)
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -308,7 +338,7 @@ class ScanViewModel(
                 }
                 .onError { error ->
                     viewState = registryCleanup.stopRemoving(viewState)
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -320,7 +350,7 @@ class ScanViewModel(
                     viewAction = ScanScreenAction.ShowActualizeComplete(1)
                 }
                 .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -333,7 +363,7 @@ class ScanViewModel(
                 }
                 .onError { error ->
                     viewState = authCleanup.stopChecking(viewState)
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -353,7 +383,7 @@ class ScanViewModel(
                     viewAction = ScanScreenAction.ShowAuthCheckComplete(1)
                 }
                 .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
@@ -368,8 +398,25 @@ class ScanViewModel(
                 }
                 .onError { error ->
                     viewState = lostSearch.stopRunning(viewState)
-                    viewAction = ScanScreenAction.ShowError(error.toString())
+                    viewAction = ScanScreenAction.ShowError(error)
                 }
         }
     }
+}
+
+private const val MAX_SESSION_MESSAGES = 200
+
+private fun scanActionFor(
+    error: Error,
+    maxReads: Int,
+    stopReason: CacheStopReason?,
+): ScanScreenAction = when (error) {
+    is ScanError -> when (error) {
+        ScanError.DailyLimitReached -> ScanScreenAction.ShowDailyLimitReached(maxReads)
+        ScanError.ScanStopped -> ScanScreenAction.ShowScanAutoStopped(stopReason)
+        ScanError.FirebaseNotInitialized -> ScanScreenAction.FirebaseNotInitialized
+        else -> ScanScreenAction.ShowError(error)
+    }
+
+    else -> ScanScreenAction.ShowError(error)
 }

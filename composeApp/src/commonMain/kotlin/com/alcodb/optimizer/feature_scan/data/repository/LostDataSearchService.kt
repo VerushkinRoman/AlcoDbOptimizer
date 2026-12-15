@@ -49,7 +49,7 @@ internal class LostDataSearchService(
                 matcher.match(user.email ?: user.id, dates, criteria)?.let(found::add)
             }
 
-            val progress = cache.progress(maxReads = 0).getOrNull()
+            val progress = cache.progress().getOrNull()
             val partial = progress != null &&
                 (progress.documentsDone < progress.documentsTotal || progress.hasFailures)
 

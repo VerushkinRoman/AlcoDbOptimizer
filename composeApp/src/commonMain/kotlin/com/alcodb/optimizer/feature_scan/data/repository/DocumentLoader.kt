@@ -19,6 +19,7 @@ internal enum class LoadStop {
     PermissionDenied,
     Unavailable,
     UserStopped,
+    Paused,
 }
 
 internal data class LoadResult(
@@ -42,7 +43,7 @@ internal class DocumentLoader(
     suspend fun load(
         readsUsed: Int,
         maxReads: Int,
-        isStopRequested: () -> Boolean = { false },
+        control: PassControl,
         onProgress: suspend (Int) -> Unit = {},
     ): LoadResult = withContext(dispatchers.io) {
         var reads = readsUsed
@@ -50,8 +51,12 @@ internal class DocumentLoader(
         var retriedFailed = false
 
         while (true) {
-            if (isStopRequested()) {
-                return@withContext LoadResult(reads, failedCount(), LoadStop.UserStopped)
+            when (control.state) {
+                PassControlState.StopRequested ->
+                    return@withContext LoadResult(reads, failedCount(), LoadStop.UserStopped)
+                PassControlState.PauseRequested ->
+                    return@withContext LoadResult(reads, failedCount(), LoadStop.Paused)
+                PassControlState.Running -> Unit
             }
             val pending = when (val result = cache.nextPending(limit = 1)) {
                 is Result.Error -> return@withContext LoadResult(reads, failedCount(), LoadStop.CompletedWithErrors)

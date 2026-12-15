@@ -16,6 +16,8 @@ sealed interface ScanScreenEvent {
     data object OnCacheResetConfirm : ScanScreenEvent
     data object OnCacheResetDismiss : ScanScreenEvent
     data object OnStopScan : ScanScreenEvent
+    data object OnPauseScan : ScanScreenEvent
+    data object OnResumeScan : ScanScreenEvent
     data object OnDeleteAllClick : ScanScreenEvent
     data object OnDeleteAllConfirm : ScanScreenEvent
     data object OnDeleteAllDismiss : ScanScreenEvent
@@ -77,4 +79,7 @@ sealed interface ScanScreenEvent {
         val drinkType: ExpectedDrinkType,
     ) : ScanScreenEvent
     data object OnLostSearchRun : ScanScreenEvent
+    data class OnMessageLogged(val message: String) : ScanScreenEvent
+    data object OnSessionMessagesClick : ScanScreenEvent
+    data object OnSessionMessagesDismiss : ScanScreenEvent
 }

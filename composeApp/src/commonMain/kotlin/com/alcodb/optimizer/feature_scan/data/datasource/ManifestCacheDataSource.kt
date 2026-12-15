@@ -9,6 +9,10 @@ import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
 interface ManifestCacheDataSource {
     suspend fun insertManifestObject(manifestObject: ManifestObject): EmptyResult<Error>
     suspend fun nextPending(limit: Int): Result<List<ManifestObject>, Error>
+    suspend fun nextPendingCollection(): Result<ManifestObject?, Error>
+    suspend fun markCollectionDone(path: String, at: Long): EmptyResult<Error>
+    suspend fun allObjectPaths(): Result<List<String>, Error>
+    suspend fun deleteObjects(paths: List<String>): EmptyResult<Error>
     suspend fun nextFailed(limit: Int): Result<List<ManifestObject>, Error>
     suspend fun markDone(path: String, at: Long): EmptyResult<Error>
     suspend fun markFailed(

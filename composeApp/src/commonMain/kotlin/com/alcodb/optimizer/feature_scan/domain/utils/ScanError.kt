@@ -9,7 +9,11 @@ enum class ScanError : Error {
     FailedToLoadProgress,
     FailedToSaveProgress,
     DailyLimitReached,
+    QuotaExceeded,
+    PermissionDenied,
+    ServiceUnavailable,
     ScanStopped,
+    ScanPaused,
     NoDataAvailable,
     FailedToExportUsers,
 }

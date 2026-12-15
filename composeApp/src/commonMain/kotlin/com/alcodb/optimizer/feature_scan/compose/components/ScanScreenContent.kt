@@ -19,8 +19,13 @@ import alcodboptimizer.composeapp.generated.resources.deleting_progress
 import alcodboptimizer.composeapp.generated.resources.filter_registered
 import alcodboptimizer.composeapp.generated.resources.inactive_users_count
 import alcodboptimizer.composeapp.generated.resources.lost_search
+import alcodboptimizer.composeapp.generated.resources.manifest_phase_format
 import alcodboptimizer.composeapp.generated.resources.no_inactive_users
+import alcodboptimizer.composeapp.generated.resources.pause
+import alcodboptimizer.composeapp.generated.resources.paused
 import alcodboptimizer.composeapp.generated.resources.press_start_scan
+import alcodboptimizer.composeapp.generated.resources.resume
+import alcodboptimizer.composeapp.generated.resources.session_messages
 import alcodboptimizer.composeapp.generated.resources.read_limit_label
 import alcodboptimizer.composeapp.generated.resources.reads_format
 import alcodboptimizer.composeapp.generated.resources.reset_all
@@ -138,7 +143,7 @@ Scaffold(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Progress card
-        if (state.isScanning || state.collectionsTotal > 0) {
+        if (state.isScanning || state.isPaused || state.collectionsTotal > 0) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -150,17 +155,26 @@ Scaffold(
                         .fillMaxWidth()
                         .padding(16.dp),
                 ) {
-                    if (state.isScanning) {
+                    if (state.isScanning || state.isPaused) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp).width(20.dp),
-                                strokeWidth = 2.dp,
-                            )
+                            if (state.isScanning) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.height(20.dp).width(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            }
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(Res.string.scanning),
+                                text = when {
+                                    state.isPaused -> stringResource(Res.string.paused)
+                                    state.isManifestPhase -> stringResource(
+                                        Res.string.manifest_phase_format,
+                                        state.scanObjectsFound,
+                                    )
+                                    else -> stringResource(Res.string.scanning)
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -339,7 +353,42 @@ Scaffold(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!state.isScanning) {
+            if (state.isScanning) {
+                Button(
+                    onClick = { onEvent(ScanScreenEvent.OnStopScan) },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Stop,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(Res.string.stop))
+                }
+
+                OutlinedButton(
+                    onClick = { onEvent(ScanScreenEvent.OnPauseScan) },
+                    enabled = !state.isInitializingFirebase,
+                ) {
+                    Text(stringResource(Res.string.pause))
+                }
+            } else if (state.isPaused) {
+                Button(
+                    onClick = { onEvent(ScanScreenEvent.OnResumeScan) },
+                    modifier = Modifier.weight(1f),
+                    enabled = !state.isInitializingFirebase,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(Res.string.resume))
+                }
+            } else {
                 Button(
                     onClick = {
                         onEvent(
@@ -365,21 +414,6 @@ Scaffold(
                             else -> stringResource(Res.string.start_scan)
                         }
                     )
-                }
-            } else {
-                Button(
-                    onClick = { onEvent(ScanScreenEvent.OnStopScan) },
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Stop,
-                        contentDescription = null,
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(stringResource(Res.string.stop))
                 }
             }
 
@@ -462,6 +496,13 @@ Scaffold(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(stringResource(Res.string.auth_check))
+            }
+
+            OutlinedButton(
+                onClick = { onEvent(ScanScreenEvent.OnSessionMessagesClick) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(Res.string.session_messages, state.sessionMessages.size))
             }
         }
 

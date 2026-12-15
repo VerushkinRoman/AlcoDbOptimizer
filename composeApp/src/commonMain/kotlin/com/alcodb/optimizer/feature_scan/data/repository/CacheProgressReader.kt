@@ -13,7 +13,7 @@ import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 internal class CacheProgressReader(
     private val cache: ScanCacheDataSource,
 ) {
-    suspend fun read(maxReads: Int): Result<CacheProgress, Error> {
+    suspend fun read(): Result<CacheProgress, Error> {
         val pass = when (val result = cache.currentPass()) {
             is Result.Error -> return result
             is Result.Success -> result.data
@@ -41,8 +41,9 @@ internal class CacheProgressReader(
                 calendarsDone = counts.calendarsDone,
                 usersCount = users.size,
                 dayRecordsCount = days,
+                objectsFound = counts.objectsTotal,
                 readsUsed = pass?.readsUsed ?: 0,
-                maxReads = maxReads,
+                maxReads = pass?.maxReads ?: 0,
                 lastFullPassAt = if (state == CachePassState.Complete) {
                     pass?.finishedAt ?: 0L
                 } else {
@@ -50,6 +51,7 @@ internal class CacheProgressReader(
                 },
                 state = state,
                 stopReason = pass?.stopReason?.toStopReason(),
+                isManifestPhase = pass != null && pass.manifestAt == null,
             ),
         )
     }
@@ -57,6 +59,7 @@ internal class CacheProgressReader(
     private fun String?.toPassState(): CachePassState = when (this) {
         "manifest" -> CachePassState.Manifest
         "running" -> CachePassState.Running
+        "paused" -> CachePassState.Paused
         "complete" -> CachePassState.Complete
         "complete_with_errors" -> CachePassState.CompleteWithErrors
         "stopped" -> CachePassState.Stopped

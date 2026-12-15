@@ -4,56 +4,87 @@ import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
 import com.alcodb.optimizer.common.domain.utils.Dispatchers
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
-import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
 import kotlin.time.Clock
 import kotlinx.coroutines.withContext
 
+internal enum class WalkOutcome {
+    Complete,
+    Stopped,
+    Paused,
+}
+
 /**
  * Строит манифест структуры базы: коллекции, документы и подколлекции.
- * Payload документов не читается, поэтому манифест не расходует лимит чтений.
+ * Обход идёт очередью объектов-коллекций в локальной базе, поэтому его можно
+ * остановить, поставить на паузу и продолжить с того же места. Payload
+ * документов не читается, поэтому манифест не расходует лимит чтений.
  */
 internal class ManifestBuilder(
     private val firestore: FirestoreDocumentDataSource,
     private val cache: ScanCacheRepository,
     private val dispatchers: Dispatchers,
 ) {
-    suspend fun build(): EmptyResult<Error> = withContext(dispatchers.io) {
-        val roots = when (val result = firestore.listCollections()) {
-            is Result.Error -> return@withContext result
-            is Result.Success -> result.data
-        }
-        for (root in roots) {
-            val collectionResult = cache.addManifestObject(
-                ManifestObject(
-                    path = root,
-                    parentPath = null,
-                    name = root,
-                    kind = KIND_COLLECTION,
-                    priority = PRIORITY_COLLECTION,
-                ),
-            )
-            if (collectionResult is Result.Error) return@withContext collectionResult
+    suspend fun walk(control: PassControl): Result<WalkOutcome, Error> =
+        withContext(dispatchers.io) {
+            val roots = when (val result = firestore.listCollections()) {
+                is Result.Error -> {
+                    println("[Manifest] listCollections failed: ${result.error}")
+                    return@withContext result
+                }
+                is Result.Success -> result.data
+            }
+            println("[Manifest] roots: ${roots.size}")
+            for (root in roots) {
+                val inserted = cache.addManifestObject(
+                    ManifestObject(
+                        path = root,
+                        parentPath = null,
+                        name = root,
+                        kind = KIND_COLLECTION,
+                        priority = PRIORITY_COLLECTION,
+                    ),
+                )
+                if (inserted is Result.Error) return@withContext inserted
+            }
 
-            val walked = walkCollection(root)
-            if (walked is Result.Error) return@withContext walked
-        }
-        cache.markManifestReady(Clock.System.now().toEpochMilliseconds())
-    }
+            while (true) {
+                when (control.state) {
+                    PassControlState.StopRequested -> return@withContext Result.Success(WalkOutcome.Stopped)
+                    PassControlState.PauseRequested -> return@withContext Result.Success(WalkOutcome.Paused)
+                    PassControlState.Running -> Unit
+                }
+                val next = when (val result = cache.nextPendingCollection()) {
+                    is Result.Error -> return@withContext result
+                    is Result.Success -> result.data
+                } ?: break
+                val processed = processCollection(next)
+                if (processed is Result.Error) {
+                    println("[Manifest] collection '${next.path}' failed: ${processed.error}")
+                    return@withContext processed
+                }
+            }
 
-    private suspend fun walkCollection(collectionPath: String): EmptyResult<Error> {
-        val documents = when (val result = firestore.listDocumentsByPath(collectionPath)) {
+            val ready = cache.markManifestReady(Clock.System.now().toEpochMilliseconds())
+            if (ready is Result.Error) {
+                return@withContext ready
+            }
+            Result.Success(WalkOutcome.Complete)
+        }
+
+    private suspend fun processCollection(collection: ManifestObject): EmptyResult<Error> {
+        val documents = when (val result = firestore.listDocumentsByPath(collection.path)) {
             is Result.Error -> return result
             is Result.Success -> result.data
         }
         for (document in documents) {
-            val documentPath = "$collectionPath/$document"
+            val documentPath = "${collection.path}/$document"
             val documentResult = cache.addManifestObject(
                 ManifestObject(
                     path = documentPath,
-                    parentPath = collectionPath,
+                    parentPath = collection.path,
                     name = document,
                     kind = KIND_DOCUMENT,
                     priority = priorityFor(documentPath),
@@ -65,24 +96,23 @@ internal class ManifestBuilder(
                 is Result.Error -> return result
                 is Result.Success -> result.data
             }
-            for (subcollection in subcollections) {
-                val subcollectionPath = "$documentPath/$subcollection"
+            for (subcollectionPath in subcollections) {
                 val subcollectionResult = cache.addManifestObject(
                     ManifestObject(
                         path = subcollectionPath,
                         parentPath = documentPath,
-                        name = subcollection.substringAfterLast('/'),
+                        name = subcollectionPath.substringAfterLast('/'),
                         kind = KIND_COLLECTION,
                         priority = PRIORITY_COLLECTION,
                     ),
                 )
                 if (subcollectionResult is Result.Error) return subcollectionResult
-
-                val walked = walkCollection(subcollectionPath)
-                if (walked is Result.Error) return walked
             }
         }
-        return EmptySuccessResult
+        return cache.markCollectionDone(
+            path = collection.path,
+            at = Clock.System.now().toEpochMilliseconds(),
+        )
     }
 
     private fun priorityFor(path: String): Int {

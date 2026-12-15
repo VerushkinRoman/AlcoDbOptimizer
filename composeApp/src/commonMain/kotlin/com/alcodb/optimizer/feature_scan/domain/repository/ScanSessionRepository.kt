@@ -14,6 +14,8 @@ interface ScanSessionRepository {
     fun getDeletionProgress(): Flow<Pair<Int, Int>>
     suspend fun startScan(maxReads: Int = 1000): EmptyResult<Error>
     suspend fun stopScan(): EmptyResult<Error>
+    suspend fun pauseScan(): EmptyResult<Error>
+    suspend fun resumeScan(): EmptyResult<Error>
     suspend fun refreshInactiveUsers(): EmptyResult<Error>
     suspend fun resetCounter(): EmptyResult<Error>
     suspend fun resetAll(): EmptyResult<Error>
@@ -23,6 +25,9 @@ interface ScanSessionRepository {
 
 data class ScanProgressState(
     val isScanning: Boolean = false,
+    val isPaused: Boolean = false,
+    val isManifestPhase: Boolean = false,
+    val objectsFound: Int = 0,
     val collectionsTotal: Int = 0,
     val collectionsProcessed: Int = 0,
     val readsUsed: Int = 0,

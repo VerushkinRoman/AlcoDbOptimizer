@@ -1,9 +1,10 @@
 package com.alcodb.optimizer.feature_scan.presentation.models
 
+import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 
 sealed interface ScanScreenAction {
-    data class ShowError(val message: String) : ScanScreenAction
+    data class ShowError(val error: Error) : ScanScreenAction
     data object ShowScanComplete : ScanScreenAction
     data object ShowScanStopped : ScanScreenAction
     data class ShowScanAutoStopped(val reason: CacheStopReason?) : ScanScreenAction

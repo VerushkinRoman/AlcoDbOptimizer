@@ -7,6 +7,7 @@ enum class CachePassState {
     Idle,
     Manifest,
     Running,
+    Paused,
     Complete,
     CompleteWithErrors,
     Stopped,
@@ -32,15 +33,18 @@ data class CacheProgress(
     val calendarsDone: Int = 0,
     val usersCount: Int = 0,
     val dayRecordsCount: Int = 0,
+    val objectsFound: Int = 0,
     val readsUsed: Int = 0,
     val maxReads: Int = 0,
     val lastFullPassAt: Long = 0L,
     val state: CachePassState = CachePassState.Idle,
     val stopReason: CacheStopReason? = null,
+    val isManifestPhase: Boolean = false,
 ) {
     val cachePercent: Int get() = percentOf(documentsDone, documentsTotal)
     val calendarsPercent: Int get() = percentOf(calendarsDone, calendarsTotal)
     val hasFailures: Boolean get() = documentsFailed > 0
+    val isPaused: Boolean get() = state == CachePassState.Paused
 }
 
 private fun percentOf(done: Int, total: Int): Int =
@@ -54,6 +58,7 @@ data class CachePassRecord(
     val readsDay: Long,
     val readsToday: Int,
     val stopReason: String?,
+    val maxReads: Int,
 )
 
 data class CacheCounts(
@@ -62,6 +67,7 @@ data class CacheCounts(
     val documentsFailed: Int = 0,
     val calendarsTotal: Int = 0,
     val calendarsDone: Int = 0,
+    val objectsTotal: Int = 0,
 )
 
 /**

@@ -10,6 +10,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
+import com.alcodb.optimizer.feature_scan.data.repository.isPhantomPath
 import com.alcodb.optimizer.feature_scan.domain.models.CacheCounts
 import com.alcodb.optimizer.feature_scan.domain.models.CachePassRecord
 import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
@@ -113,11 +114,18 @@ internal class TestScanCache : ScanCacheRepository {
         return EmptySuccessResult
     }
 
-    override suspend fun progress(maxReads: Int): Result<CacheProgress, Error> =
+    override suspend fun progress(): Result<CacheProgress, Error> =
         Result.Success(progressValue.copy(documentsDone = done.size, documentsFailed = failed.size))
 
-    override suspend fun openPass(readsDay: Long, readsToday: Int): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun openPass(
+        readsDay: Long,
+        readsToday: Int,
+        maxReads: Int,
+    ): EmptyResult<Error> = EmptySuccessResult
+
     override suspend fun currentPass(): Result<CachePassRecord?, Error> = Result.Success(null)
+    override suspend fun pausePass(): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun resumePass(): EmptyResult<Error> = EmptySuccessResult
     override suspend fun markManifestReady(at: Long): EmptyResult<Error> = EmptySuccessResult
     override suspend fun updateReads(readsUsed: Int, readsToday: Int): EmptyResult<Error> = EmptySuccessResult
 
@@ -128,7 +136,9 @@ internal class TestScanCache : ScanCacheRepository {
     ): EmptyResult<Error> = EmptySuccessResult
 
     override suspend fun addManifestObject(manifestObject: ManifestObject): EmptyResult<Error> {
-        manifest += manifestObject
+        if (manifest.none { it.path == manifestObject.path }) {
+            manifest += manifestObject
+        }
         return EmptySuccessResult
     }
 
@@ -141,6 +151,20 @@ internal class TestScanCache : ScanCacheRepository {
 
     override suspend fun nextFailed(limit: Int): Result<List<ManifestObject>, Error> =
         Result.Success(failed.take(limit))
+
+    override suspend fun nextPendingCollection(): Result<ManifestObject?, Error> =
+        Result.Success(manifest.firstOrNull { it.kind == "collection" && it.path !in done })
+
+    override suspend fun markCollectionDone(path: String, at: Long): EmptyResult<Error> {
+        done += path
+        return EmptySuccessResult
+    }
+
+    override suspend fun purgePhantomObjects(): Result<Int, Error> {
+        val phantoms = manifest.filter { isPhantomPath(it.path) }
+        manifest.removeAll(phantoms)
+        return Result.Success(phantoms.size)
+    }
 
     override suspend fun markDone(path: String, at: Long): EmptyResult<Error> {
         done += path
@@ -173,6 +197,7 @@ internal class TestScanCache : ScanCacheRepository {
             documentsFailed = failed.size,
             calendarsTotal = 0,
             calendarsDone = 0,
+            objectsTotal = manifest.size,
         ),
     )
 
