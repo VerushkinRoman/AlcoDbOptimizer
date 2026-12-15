@@ -1,8 +1,10 @@
 package com.alcodb.optimizer.feature_scan.data.repository
 
+import com.alcodb.optimizer.common.domain.utils.DataError
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.testing.TestDispatchers
 import com.alcodb.optimizer.feature_scan.testing.TestFirestore
+import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
 import com.alcodb.optimizer.feature_scan.testing.TestScanCache
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -56,5 +58,58 @@ class ManifestBuilderTest {
         builder(firestore, cache).walk(PassControl())
 
         assertEquals(discovered, cache.manifest.size)
+    }
+
+    @Test
+    fun listCollectionsErrorKeepsCache() = runTest {
+        val cache = TestScanCache()
+        cache.manifest += ManifestObject("stale", null, "stale", "collection", 10)
+        val firestore = TestFirestore().apply {
+            listCollectionsError = DataError.ReadError
+        }
+        val outcome = builder(firestore, cache).walk(PassControl())
+        assertTrue(outcome is Result.Error)
+        assertTrue(cache.manifest.any { it.path == "stale" })
+    }
+
+    @Test
+    fun pathsReadErrorSkipsReconcile() = runTest {
+        val cache = TestScanCache().apply {
+            manifest += ManifestObject("stale", null, "stale", "collection", 10)
+            allObjectPathsError = DataError.ReadError
+        }
+        val outcome = builder(firestoreWithUser(), cache).walk(PassControl())
+
+        assertEquals(WalkOutcome.Complete, (outcome as Result.Success).data)
+        assertTrue(cache.manifest.any { it.path == "stale" })
+        assertTrue(cache.manifest.any { it.path == "users/u1/data" })
+    }
+
+    @Test
+    fun deleteFailureDoesNotStopOtherStaleCleanup() = runTest {
+        val cache = TestScanCache().apply {
+            manifest += ManifestObject("staleA", null, "staleA", "collection", 10)
+            manifest += ManifestObject("staleB", null, "staleB", "collection", 10)
+            failDeleteSubtree = { it == "staleA" }
+        }
+        val outcome = builder(firestoreWithUser(), cache).walk(PassControl())
+
+        assertEquals(WalkOutcome.Complete, (outcome as Result.Success).data)
+        assertTrue("staleA" in cache.deleteSubtreeAttempts)
+        assertTrue("staleB" in cache.deleteSubtreeAttempts)
+        assertTrue(cache.manifest.any { it.path == "staleA" })
+        assertFalse(cache.manifest.any { it.path == "staleB" })
+    }
+
+    @Test
+    fun staleRootRemovedOnSuccess() = runTest {
+        val cache = TestScanCache()
+        cache.manifest += ManifestObject("stale", null, "stale", "collection", 10)
+        val firestore = TestFirestore().apply {
+            collections = listOf("users")
+            documentsByPath = mapOf("users" to emptyList())
+        }
+        builder(firestore, cache).walk(PassControl())
+        assertFalse(cache.manifest.any { it.path == "stale" })
     }
 }

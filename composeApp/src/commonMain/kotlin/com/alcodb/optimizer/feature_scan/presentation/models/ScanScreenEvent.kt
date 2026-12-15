@@ -15,6 +15,9 @@ sealed interface ScanScreenEvent {
     data object OnCacheResetClick : ScanScreenEvent
     data object OnCacheResetConfirm : ScanScreenEvent
     data object OnCacheResetDismiss : ScanScreenEvent
+    data object OnFullRefreshClick : ScanScreenEvent
+    data object OnFullRefreshConfirm : ScanScreenEvent
+    data object OnFullRefreshDismiss : ScanScreenEvent
     data object OnStopScan : ScanScreenEvent
     data object OnPauseScan : ScanScreenEvent
     data object OnResumeScan : ScanScreenEvent
@@ -42,12 +45,16 @@ sealed interface ScanScreenEvent {
     data object OnActualizeDismiss : ScanScreenEvent
     data class OnActualizeFilterChanged(val filter: String) : ScanScreenEvent
     data object OnActualizeRemoveAll : ScanScreenEvent
+    data object OnActualizeRemoveAllConfirm : ScanScreenEvent
+    data object OnActualizeRemoveAllDismiss : ScanScreenEvent
     data class OnActualizeRemoveSingle(val user: OrphanedRegistryUser) : ScanScreenEvent
     data object OnToggleRegisteredOnly : ScanScreenEvent
     data object OnAuthCheckClick : ScanScreenEvent
     data object OnAuthCheckDismiss : ScanScreenEvent
     data class OnAuthCheckFilterChanged(val filter: String) : ScanScreenEvent
     data object OnAuthCheckDeleteAll : ScanScreenEvent
+    data object OnAuthCheckDeleteAllConfirm : ScanScreenEvent
+    data object OnAuthCheckDeleteAllDismiss : ScanScreenEvent
     data class OnAuthCheckDeleteSingle(val email: String) : ScanScreenEvent
     data object OnLostSearchClick : ScanScreenEvent
     data object OnLostSearchDismiss : ScanScreenEvent
@@ -82,4 +89,15 @@ sealed interface ScanScreenEvent {
     data class OnMessageLogged(val message: String) : ScanScreenEvent
     data object OnSessionMessagesClick : ScanScreenEvent
     data object OnSessionMessagesDismiss : ScanScreenEvent
+    data object OnRemoteCopyClick : ScanScreenEvent
+    data object OnRemoteCopyDismiss : ScanScreenEvent
+    data class OnRemoteCopyQueryChanged(val query: String) : ScanScreenEvent
+    data object OnRemoteCopySearch : ScanScreenEvent
+    data class OnRemoteCopySourceCollectionSelected(val collection: String) : ScanScreenEvent
+    data class OnRemoteCopySourceDocumentSelected(val document: String) : ScanScreenEvent
+    data class OnRemoteCopyTargetCollectionSelected(val collection: String) : ScanScreenEvent
+    data class OnRemoteCopyTargetDocumentSelected(val document: String) : ScanScreenEvent
+    data object OnRemoteCopyConfirmClick : ScanScreenEvent
+    data object OnRemoteCopyConfirm : ScanScreenEvent
+    data object OnRemoteCopyConfirmDismiss : ScanScreenEvent
 }

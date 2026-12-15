@@ -5,6 +5,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
+import com.alcodb.optimizer.common.domain.utils.getOrNull
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
 import com.alcodb.optimizer.feature_scan.domain.repository.CacheProjectionRepository
@@ -41,7 +42,21 @@ internal class RegistryCleanupService(
                 }
                 println("[Actualize] Registry users: ${registryIds.size}")
 
-                val orphaned = registryIds.filter { email -> email !in collectionIds }
+                val newScheme = when (val loaded = scanDataSource.readNewSchemeIdentifiers()) {
+                    is Result.Error -> return@withContext Result.Error(ScanError.FailedToReadDatabase)
+                    is Result.Success -> loaded.data
+                }
+                val legacyIds = collectionIds.map { it.lowercase() }.toSet()
+                val uidsByEmail = cache.logicalUsers().getOrNull().orEmpty()
+                    .mapNotNull { user -> user.email?.let { it.lowercase() to user.uid } }
+                    .toMap()
+                val orphaned = registryIds.filter { email ->
+                    val normalized = email.lowercase()
+                    val uid = uidsByEmail[normalized] ?: cache.registryUser(normalized).getOrNull()?.uid
+                    normalized !in legacyIds &&
+                        normalized !in newScheme.emails &&
+                        (uid == null || uid !in newScheme.uids)
+                }
                 println("[Actualize] Orphaned (in registry, no collection): ${orphaned.size}")
 
                 Result.Success(

@@ -26,7 +26,7 @@ deleteDaysForUser:
 DELETE FROM cached_day WHERE logical_user_id = :logicalUserId;
 
 deleteDaysUnder:
-DELETE FROM cached_day WHERE document_path = :documentPath OR document_path LIKE :prefix;
+DELETE FROM cached_day WHERE document_path = :documentPath OR substr(document_path, 1, length(:documentPath) + 1) = :documentPath || '/';
 
 deleteAllDays:
 DELETE FROM cached_day;

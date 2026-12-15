@@ -17,6 +17,8 @@ import alcodboptimizer.composeapp.generated.resources.continue_scan
 import alcodboptimizer.composeapp.generated.resources.deleting
 import alcodboptimizer.composeapp.generated.resources.deleting_progress
 import alcodboptimizer.composeapp.generated.resources.filter_registered
+import alcodboptimizer.composeapp.generated.resources.remote_copy
+import alcodboptimizer.composeapp.generated.resources.full_refresh_title
 import alcodboptimizer.composeapp.generated.resources.inactive_users_count
 import alcodboptimizer.composeapp.generated.resources.lost_search
 import alcodboptimizer.composeapp.generated.resources.manifest_phase_format
@@ -33,6 +35,7 @@ import alcodboptimizer.composeapp.generated.resources.reset_counter
 import alcodboptimizer.composeapp.generated.resources.restore
 import alcodboptimizer.composeapp.generated.resources.scanning
 import alcodboptimizer.composeapp.generated.resources.scanning_database
+import alcodboptimizer.composeapp.generated.resources.start_over
 import alcodboptimizer.composeapp.generated.resources.start_scan
 import alcodboptimizer.composeapp.generated.resources.stop
 import androidx.compose.foundation.layout.Arrangement
@@ -409,7 +412,7 @@ Scaffold(
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         when {
-                            state.isComplete -> stringResource(Res.string.start_scan)
+                            state.isComplete -> stringResource(Res.string.start_over)
                             state.collectionsProcessed > 0 -> stringResource(Res.string.continue_scan)
                             else -> stringResource(Res.string.start_scan)
                         }
@@ -467,6 +470,19 @@ Scaffold(
             }
 
             OutlinedButton(
+                onClick = { onEvent(ScanScreenEvent.OnFullRefreshClick) },
+                enabled = !state.isScanning,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = null,
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(stringResource(Res.string.full_refresh_title))
+            }
+
+            OutlinedButton(
                 onClick = { onEvent(ScanScreenEvent.OnCacheResetClick) },
                 enabled = !state.isScanning,
                 modifier = Modifier.weight(1f),
@@ -503,6 +519,14 @@ Scaffold(
                 modifier = Modifier.weight(1f),
             ) {
                 Text(stringResource(Res.string.session_messages, state.sessionMessages.size))
+            }
+
+            OutlinedButton(
+                onClick = { onEvent(ScanScreenEvent.OnRemoteCopyClick) },
+                enabled = !state.isScanning,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(Res.string.remote_copy))
             }
         }
 

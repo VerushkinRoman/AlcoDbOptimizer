@@ -4,6 +4,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
+import com.alcodb.optimizer.common.domain.utils.getOrNull
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanCacheDataSource
 import com.alcodb.optimizer.feature_scan.domain.models.CachedDay
 import com.alcodb.optimizer.feature_scan.domain.models.CachedRegistryUser
@@ -124,6 +125,8 @@ internal class CacheProjection(
         priority: Int,
         payload: String,
     ): EmptyResult<Error> {
+        // Повторное чтение не должно оставлять дни, которых больше нет в документе.
+        cache.deleteDaysForDocument(path)
         val root = runCatching { json.parseToJsonElement(payload).jsonObject }.getOrNull()
             ?: return EmptySuccessResult
         var failure: Error? = null
@@ -187,8 +190,14 @@ internal class CacheProjection(
             ?: (root as? JsonPrimitive)?.contentOrNull
             ?: return EmptySuccessResult
         if (uid.isBlank()) return EmptySuccessResult
-        cache.setRegistryUid(email = email.lowercase(), uid = uid)
-        cache.attachEmailToUid(uid = uid, email = email.lowercase())
+        val normalizedEmail = email.lowercase()
+        cache.setRegistryUid(email = normalizedEmail, uid = uid)
+        registerUser(
+            id = normalizedEmail,
+            uid = uid,
+            email = normalizedEmail,
+            isAnonymous = false,
+        )
         return EmptySuccessResult
     }
 
@@ -201,16 +210,50 @@ internal class CacheProjection(
         hasNew: Boolean = false,
     ) {
         if (id.isBlank()) return
+        val normalizedEmail = email?.lowercase()?.takeIf(String::isNotBlank)
+        val existing = cache.logicalUsers().getOrNull().orEmpty()
+        val matches = existing.filter { matchesIdentity(it, id, uid, normalizedEmail) }
+        val primary = matches.firstOrNull { normalizedEmail != null && it.email == normalizedEmail }
+            ?: matches.firstOrNull { uid != null && it.uid == uid }
+            ?: matches.firstOrNull { it.id == id }
+            ?: matches.firstOrNull()
+        val targetId = normalizedEmail ?: primary?.email ?: uid ?: primary?.id ?: id
+        val targetUid = uid ?: matches.firstNotNullOfOrNull { it.uid }
+        val targetEmail = normalizedEmail ?: matches.firstNotNullOfOrNull { it.email }
+        val mergedLegacy = hasLegacy || matches.any { it.hasLegacy }
+        val mergedNew = hasNew || matches.any { it.hasNew }
+        val mergedAnon = when {
+            targetEmail != null -> false
+            matches.isNotEmpty() -> matches.all { it.isAnonymous }
+            else -> isAnonymous
+        }
+        for (duplicate in matches.filter { it.id != targetId }) {
+            moveDays(from = duplicate.id, to = targetId)
+            cache.deleteLogicalUser(duplicate.id)
+        }
         cache.upsertLogicalUser(
             LogicalUser(
-                id = id,
-                uid = uid,
-                email = email,
-                isAnonymous = isAnonymous,
-                hasLegacy = hasLegacy,
-                hasNew = hasNew,
+                id = targetId,
+                uid = targetUid,
+                email = targetEmail,
+                isAnonymous = mergedAnon,
+                hasLegacy = mergedLegacy,
+                hasNew = mergedNew,
             ),
         )
+    }
+
+    private fun matchesIdentity(user: LogicalUser, id: String, uid: String?, email: String?): Boolean =
+        (uid != null && user.uid == uid) ||
+            (email != null && (user.email == email || user.id == email)) ||
+            user.id == id
+
+    private suspend fun moveDays(from: String, to: String) {
+        val days = cache.daysForUser(from).getOrNull().orEmpty()
+        for (day in days) {
+            cache.upsertDay(day.copy(logicalUserId = to))
+        }
+        cache.deleteDaysForUser(from)
     }
 
     private fun isNewDates(segments: List<String>): Boolean =

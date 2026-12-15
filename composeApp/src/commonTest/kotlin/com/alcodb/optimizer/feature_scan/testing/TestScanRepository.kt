@@ -36,6 +36,11 @@ internal class TestScanRepository : ScanRepository {
         return EmptySuccessResult
     }
 
+    override suspend fun startIncrementalRefresh(maxReads: Int, staleLimit: Int): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun startFullRefresh(maxReads: Int): EmptyResult<Error> = EmptySuccessResult
+
     override suspend fun stopScan(): EmptyResult<Error> {
         stopScanCalls++
         progress.value = ScanProgressState(isScanning = false)

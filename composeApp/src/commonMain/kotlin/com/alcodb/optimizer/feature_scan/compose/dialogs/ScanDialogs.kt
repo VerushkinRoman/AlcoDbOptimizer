@@ -630,3 +630,61 @@ if (state.isAuthOrphanDialogVisible) {
     }
 }
 
+
+@Composable
+internal fun ActualizeRemoveAllConfirmDialog(
+    state: ScanScreenState,
+    onEvent: (ScanScreenEvent) -> Unit,
+) {
+    if (!state.isActualizeRemoveAllConfirmVisible) return
+
+    AlertDialog(
+        onDismissRequest = { onEvent(ScanScreenEvent.OnActualizeRemoveAllDismiss) },
+        title = { Text(stringResource(Res.string.actualize_remove_all_confirm_title)) },
+        text = { Text(stringResource(Res.string.actualize_remove_all_confirm_message)) },
+        confirmButton = {
+            Button(
+                onClick = { onEvent(ScanScreenEvent.OnActualizeRemoveAllConfirm) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(Res.string.actualize_remove_all))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnActualizeRemoveAllDismiss) }) {
+                Text(stringResource(Res.string.cancel))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun AuthCheckDeleteAllConfirmDialog(
+    state: ScanScreenState,
+    onEvent: (ScanScreenEvent) -> Unit,
+) {
+    if (!state.isAuthCheckDeleteAllConfirmVisible) return
+
+    AlertDialog(
+        onDismissRequest = { onEvent(ScanScreenEvent.OnAuthCheckDeleteAllDismiss) },
+        title = { Text(stringResource(Res.string.auth_check_remove_all_confirm_title)) },
+        text = { Text(stringResource(Res.string.auth_check_remove_all_confirm_message)) },
+        confirmButton = {
+            Button(
+                onClick = { onEvent(ScanScreenEvent.OnAuthCheckDeleteAllConfirm) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(Res.string.auth_check_remove_all))
+            }
+        },
+        dismissButton = {
+            OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnAuthCheckDeleteAllDismiss) }) {
+                Text(stringResource(Res.string.cancel))
+            }
+        },
+    )
+}

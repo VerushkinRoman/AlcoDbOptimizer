@@ -43,6 +43,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alcodb.optimizer.feature_scan.compose.components.ScanScreenContent
 import com.alcodb.optimizer.feature_scan.compose.dialogs.ActualizeDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.CacheResetDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.ActualizeRemoveAllConfirmDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.AuthCheckDeleteAllConfirmDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.FullRefreshDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.RemoteCopyDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.AuthOrphanDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteAllConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteFailedDialog
@@ -149,6 +153,10 @@ fun ScanScreen(
     LostSearchDialog(state = state, onEvent = onEvent)
     AuthOrphanDialog(state = state, onEvent = onEvent)
     CacheResetDialog(state = state, onEvent = onEvent)
+    ActualizeRemoveAllConfirmDialog(state = state, onEvent = onEvent)
+    AuthCheckDeleteAllConfirmDialog(state = state, onEvent = onEvent)
+    FullRefreshDialog(state = state, onEvent = onEvent)
+    RemoteCopyDialog(state = state, onEvent = onEvent)
     SessionMessagesDialog(state = state, onEvent = onEvent)
 
     ScanScreenContent(

@@ -79,7 +79,25 @@ WHERE kind = 'document' AND name = 'Dates'
 GROUP BY status;
 
 deleteSubtree:
-DELETE FROM scan_object WHERE path = :path OR path LIKE :prefix;
+DELETE FROM scan_object WHERE path = :path OR substr(path, 1, length(:path) + 1) = :path || '/';
 
 deleteAllObjects:
 DELETE FROM scan_object;
+
+resetCollectionsToPending:
+UPDATE scan_object SET status = 'pending', attempts = 0, last_error = NULL, updated_at = :updatedAt WHERE kind = 'collection';
+
+markStaleCalendarsPending:
+UPDATE scan_object
+SET status = 'pending', attempts = 0, last_error = NULL
+WHERE path IN (
+    SELECT path FROM scan_object
+    WHERE kind = 'document' AND name = 'Dates' AND status = 'done' AND updated_at < :threshold
+    ORDER BY updated_at ASC
+    LIMIT :limit
+);
+
+markAllCalendarsPending:
+UPDATE scan_object
+SET status = 'pending', attempts = 0, last_error = NULL
+WHERE kind = 'document' AND name = 'Dates';

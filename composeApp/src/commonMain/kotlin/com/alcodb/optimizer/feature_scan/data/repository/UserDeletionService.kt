@@ -52,11 +52,6 @@ internal class UserDeletionService(
                     )
                 }
 
-                val registeredUsers = users.filter { !it.isAnonymous }
-                if (registeredUsers.isNotEmpty()) {
-                    backups.write("registered", json.encodeToString(registeredUsers))
-                }
-
                 val total = users.size
                 state.deletionProgress = 0 to total
                 var deleted = 0
@@ -64,14 +59,28 @@ internal class UserDeletionService(
                 val failedUsers = mutableListOf<InactiveUser>()
 
                 for ((index, user) in users.withIndex()) {
-                    when (val deleteResult = deleteRemoteUser(user.id, user.isAnonymous)) {
-                        is Result.Success -> {
-                            deleted++
-                            deletedIds += user.id
+                    val backupFailed = if (!user.isAnonymous) {
+                        when (val backup = backups.writeUser(user)) {
+                            is Result.Error -> {
+                                failedUsers += user
+                                println("[Delete] Backup failed for ${user.id}: ${backup.error}")
+                                true
+                            }
+                            is Result.Success -> false
                         }
-                        is Result.Error -> {
-                            failedUsers += user
-                            println("[Delete] Failed to delete ${user.id}: ${deleteResult.error}")
+                    } else {
+                        false
+                    }
+                    if (!backupFailed) {
+                        when (val deleteResult = deleteRemoteUser(user.id, user.isAnonymous)) {
+                            is Result.Success -> {
+                                deleted++
+                                deletedIds += user.id
+                            }
+                            is Result.Error -> {
+                                failedUsers += user
+                                println("[Delete] Failed to delete ${user.id}: ${deleteResult.error}")
+                            }
                         }
                     }
                     state.deletionProgress = (index + 1) to total
@@ -123,7 +132,8 @@ internal class UserDeletionService(
                 val users = state.inactiveUsers
                 val user = users.find { it.id == userId }
                 if (user != null && !user.isAnonymous) {
-                    backups.writeUser(user)
+                    val backup = backups.writeUser(user)
+                    if (backup is Result.Error) return@withContext backup
                 }
 
                 val deleteResult = deleteRemoteUser(userId, isAnonymous)
@@ -149,40 +159,45 @@ internal class UserDeletionService(
         if (!isAnonymous && userId.contains('@')) emails += userId
         if (uid != null) emails += avatarVersionEmails(uid)
 
-        val steps = mutableListOf<EmptyResult<Error>>()
-
         if (uid != null && isAllowedServiceDocument("${if (isAnonymous) "anonymous_user" else "users"}/$uid")) {
-            steps += firestore.deleteDocumentSubtree(
+            val result = firestore.deleteDocumentSubtree(
                 "${if (isAnonymous) "anonymous_user" else "users"}/$uid",
             )
+            if (result is Result.Error) return result
         }
         if (uid != null && isAllowedServiceDocument("Avatars/$uid")) {
-            steps += firestore.deleteDocumentSubtree("Avatars/$uid")
+            val result = firestore.deleteDocumentSubtree("Avatars/$uid")
+            if (result is Result.Error) return result
         }
         if (uid != null && isAllowedServiceDocument("AvatarLarge/$uid")) {
-            steps += firestore.deleteDocumentSubtree("AvatarLarge/$uid")
+            val result = firestore.deleteDocumentSubtree("AvatarLarge/$uid")
+            if (result is Result.Error) return result
         }
         if (uid != null && isAllowedServiceDocument(AVATAR_VERSIONS_PATH)) {
-            steps += firestoreFields.deleteField(AVATAR_VERSIONS_PATH, uid)
+            val result = firestoreFields.deleteField(AVATAR_VERSIONS_PATH, uid)
+            if (result is Result.Error) return result
         }
 
         for (email in emails) {
             if (isAllowedServiceDocument("email_index/$email")) {
-                steps += firestore.deleteDocumentSubtree("email_index/$email")
+                val result = firestore.deleteDocumentSubtree("email_index/$email")
+                if (result is Result.Error) return result
             }
-            steps += scanDataSource.deleteUserCollection(email)
-            steps += scanDataSource.removeUserFromGlobalRegistry(email)
-            steps += scanDataSource.deleteAuthUserByEmail(email)
+            val collectionResult = scanDataSource.deleteUserCollection(email)
+            if (collectionResult is Result.Error) return collectionResult
+            val registryResult = scanDataSource.removeUserFromGlobalRegistry(email)
+            if (registryResult is Result.Error) return registryResult
+            val authResult = scanDataSource.deleteAuthUserByEmail(email)
+            if (authResult is Result.Error) return authResult
         }
 
         if (isAnonymous && uid != null) {
-            steps += scanDataSource.deleteAuthUser(uid)
+            val result = scanDataSource.deleteAuthUser(uid)
+            if (result is Result.Error) return result
         } else if (emails.isEmpty() && uid != null) {
-            steps += scanDataSource.deleteAuthUser(uid)
+            val result = scanDataSource.deleteAuthUser(uid)
+            if (result is Result.Error) return result
         }
-
-        val failure = steps.firstOrNull { it is Result.Error }
-        if (failure is Result.Error) return Result.Error(failure.error)
 
         val cacheResult = cache.deleteUserData(
             userId = logical?.id ?: userId,

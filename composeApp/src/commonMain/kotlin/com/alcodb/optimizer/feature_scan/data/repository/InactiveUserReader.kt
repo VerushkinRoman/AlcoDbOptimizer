@@ -24,8 +24,8 @@ internal class InactiveUserReader(
                 is Result.Error -> continue
                 is Result.Success -> result.data
             }
-            val dates = days.associate { day ->
-                day.dayKey to DataDayData(date = day.epochDay, drinkType = day.drinkType)
+            val dates = days.preferredDaysByKey().mapValues { (_, day) ->
+                DataDayData(date = day.epochDay, drinkType = day.drinkType)
             }
             val detected = detector.detect(
                 collectionId = user.email ?: user.id,

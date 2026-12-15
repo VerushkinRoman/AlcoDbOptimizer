@@ -53,6 +53,22 @@ class LostDataMatcherTest {
     }
 
     @Test
+    fun hugeEpochDayIsSkippedWithoutBreakingSearch() {
+        val result = matcher.match(
+            collectionId = "user@example.com",
+            dates = mapOf(
+                "bad" to DataDayData(Long.MAX_VALUE, "Full"),
+                "good" to DataDayData(date.toEpochDays(), "Full"),
+            ),
+            criteria = LostDataSearchCriteria(
+                expectedDays = listOf(ExpectedDay(date, drinkType = ExpectedDrinkType.Full)),
+            ),
+        )
+
+        assertNotNull(result)
+    }
+
+    @Test
     fun dayToleranceIsApplied() {
         val result = matcher.match(
             collectionId = "user@example.com",

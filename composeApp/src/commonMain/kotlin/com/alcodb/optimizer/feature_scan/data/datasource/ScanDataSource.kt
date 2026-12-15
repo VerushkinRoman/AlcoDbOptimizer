@@ -7,6 +7,7 @@ import com.alcodb.optimizer.common.domain.utils.Result
 
 interface ScanDataSource {
     suspend fun getAllCollections(): Result<List<String>, Error>
+    suspend fun listCollectionDocumentIds(collection: String): Result<List<String>, Error>
     suspend fun getUserDates(userId: String): Result<CalendarData, Error>
     suspend fun deleteUserCollection(userId: String): EmptyResult<Error>
     suspend fun removeUserFromGlobalRegistry(userEmail: String): EmptyResult<Error>

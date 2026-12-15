@@ -13,6 +13,8 @@ interface ScanSessionRepository {
     fun getCacheProgress(): Flow<CacheProgress>
     fun getDeletionProgress(): Flow<Pair<Int, Int>>
     suspend fun startScan(maxReads: Int = 1000): EmptyResult<Error>
+    suspend fun startIncrementalRefresh(maxReads: Int = 1000, staleLimit: Int = 0): EmptyResult<Error>
+    suspend fun startFullRefresh(maxReads: Int = 1000): EmptyResult<Error>
     suspend fun stopScan(): EmptyResult<Error>
     suspend fun pauseScan(): EmptyResult<Error>
     suspend fun resumeScan(): EmptyResult<Error>
@@ -35,4 +37,5 @@ data class ScanProgressState(
     val lastScanDate: Long = 0L,
     val canScanToday: Boolean = true,
     val isComplete: Boolean = false,
+    val isRefreshMode: Boolean = false,
 )

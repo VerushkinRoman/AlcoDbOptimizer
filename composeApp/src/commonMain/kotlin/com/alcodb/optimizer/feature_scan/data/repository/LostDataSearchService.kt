@@ -43,8 +43,8 @@ internal class LostDataSearchService(
             val found = mutableListOf<FoundCollection>()
             for (user in candidates) {
                 val days = cache.daysForUser(user.id).getOrNull() ?: continue
-                val dates = days.associate { day ->
-                    day.dayKey to DataDayData(date = day.epochDay, drinkType = day.drinkType)
+                val dates = days.preferredDaysByKey().mapValues { (_, day) ->
+                    DataDayData(date = day.epochDay, drinkType = day.drinkType)
                 }
                 matcher.match(user.email ?: user.id, dates, criteria)?.let(found::add)
             }

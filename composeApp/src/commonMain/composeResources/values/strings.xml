@@ -3,6 +3,7 @@
     <string name="app_name">AlcoDbOptimizer</string>
 
     <string name="start_scan">Start Scan</string>
+    <string name="start_over">Start Over</string>
     <string name="continue_scan">Continue Scan</string>
     <string name="stop">Stop</string>
     <string name="pause">Pause</string>
@@ -173,4 +174,18 @@
     <string name="cache_stop_service_unavailable">service unavailable</string>
     <string name="cache_stop_user_stopped">stopped by user</string>
     <string name="cache_stop_unknown">unknown reason</string>
+    <string name="full_refresh_title">Refresh cache?</string>
+    <string name="full_refresh_message">All calendars will be re-read within the daily limit.</string>
+    <string name="full_refresh_confirm">Refresh cache</string>
+    <string name="remote_copy">Copy document</string>
+    <string name="remote_copy_title">Copy Dates document</string>
+    <string name="remote_copy_search">Search</string>
+    <string name="remote_copy_collection">Collection</string>
+    <string name="remote_copy_document">Document</string>
+    <string name="remote_copy_overwrite">Overwrite</string>
+    <string name="remote_copy_confirm_title">Confirm overwrite</string>
+    <string name="actualize_remove_all_confirm_title">Remove all orphaned users?</string>
+    <string name="actualize_remove_all_confirm_message">All orphaned registry users will be removed.</string>
+    <string name="auth_check_remove_all_confirm_title">Delete all auth orphans?</string>
+    <string name="auth_check_remove_all_confirm_message">All listed auth users will be deleted.</string>
 </resources>

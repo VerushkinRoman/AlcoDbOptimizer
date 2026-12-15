@@ -24,6 +24,7 @@ class UserDeletionCacheTest {
 
         assertTrue(result is Result.Error)
         assertTrue(cache.deleteUserDataCalls.isEmpty())
+        assertEquals(listOf("anonymous_user/bad"), firestore.deletedSubtrees)
     }
 
     @Test

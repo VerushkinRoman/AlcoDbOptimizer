@@ -37,6 +37,25 @@ internal class ManifestBuilder(
                 is Result.Success -> result.data
             }
             println("[Manifest] roots: ${roots.size}")
+
+            // Сверка с локальным кэшем: удаляем корневые коллекции, которых больше нет.
+            val cachedPaths: List<String>? = when (val cached = cache.allObjectPaths()) {
+                is Result.Error -> {
+                    println("[Manifest] skip root reconcile, paths read failed: ${cached.error}")
+                    null
+                }
+                is Result.Success -> cached.data
+            }
+            if (cachedPaths != null) {
+                val cachedRoots = cachedPaths.filter { path: String -> !path.contains('/') }
+                for (cachedRoot in cachedRoots) {
+                    if (cachedRoot !in roots) {
+                        println("[Manifest] removing stale root: $cachedRoot")
+                        deleteStale(subtree = cachedRoot, label = "root")
+                    }
+                }
+            }
+
             for (root in roots) {
                 val inserted = cache.addManifestObject(
                     ManifestObject(
@@ -79,6 +98,29 @@ internal class ManifestBuilder(
             is Result.Error -> return result
             is Result.Success -> result.data
         }
+
+        // Сверка: удаляем документы, которых больше нет в коллекции.
+        val cachedPaths: List<String>? = when (val cached = cache.allObjectPaths()) {
+            is Result.Error -> {
+                println("[Manifest] skip collection reconcile for '${collection.path}': ${cached.error}")
+                null
+            }
+            is Result.Success -> cached.data
+        }
+        if (cachedPaths != null) {
+            val prefix = "${collection.path}/"
+            val existingDirectDocs = cachedPaths.filter { path: String ->
+                path.startsWith(prefix) && !path.substring(prefix.length).contains('/')
+            }
+            for (existingDoc in existingDirectDocs) {
+                val name = existingDoc.substringAfterLast('/')
+                if (name !in documents) {
+                    println("[Manifest] removing stale document: $existingDoc")
+                    deleteStale(subtree = existingDoc, label = "document")
+                }
+            }
+        }
+
         for (document in documents) {
             val documentPath = "${collection.path}/$document"
             val documentResult = cache.addManifestObject(
@@ -96,6 +138,21 @@ internal class ManifestBuilder(
                 is Result.Error -> return result
                 is Result.Success -> result.data
             }
+
+            // Сверка: удаляем подколлекции, которых больше нет у документа.
+            if (cachedPaths != null) {
+                val subPrefix = "$documentPath/"
+                val existingSubs = cachedPaths.filter { path: String ->
+                    path.startsWith(subPrefix) && !path.substring(subPrefix.length).contains('/')
+                }
+                for (existingSub in existingSubs) {
+                    if (existingSub !in subcollections) {
+                        println("[Manifest] removing stale subcollection: $existingSub")
+                        deleteStale(subtree = existingSub, label = "subcollection")
+                    }
+                }
+            }
+
             for (subcollectionPath in subcollections) {
                 val subcollectionResult = cache.addManifestObject(
                     ManifestObject(
@@ -113,6 +170,13 @@ internal class ManifestBuilder(
             path = collection.path,
             at = Clock.System.now().toEpochMilliseconds(),
         )
+    }
+
+    private suspend fun deleteStale(subtree: String, label: String) {
+        when (val result = cache.deleteDocumentSubtree(subtree)) {
+            is Result.Error -> println("[Manifest] failed to remove stale $label '$subtree': ${result.error}")
+            is Result.Success -> Unit
+        }
     }
 
     private fun priorityFor(path: String): Int {

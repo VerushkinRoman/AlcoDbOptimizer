@@ -5,6 +5,8 @@ import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.db.OptimizerDatabase
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanCacheDataSourceImpl
 import com.alcodb.optimizer.feature_scan.domain.models.CachedDocument
+import com.alcodb.optimizer.feature_scan.domain.models.CachedRegistryUser
+import com.alcodb.optimizer.feature_scan.domain.models.LogicalUser
 import com.alcodb.optimizer.feature_scan.testing.TestDispatchers
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -40,6 +42,62 @@ class CacheDatabaseTest {
         assertTrue(legacyDays is Result.Success)
         assertNull(legacyDays.data.single().drinkType)
         assertEquals(0, legacyDays.data.single().sourcePriority)
+    }
+
+    @Test
+    fun emailIndexMergesLegacyAndNewUsersIntoOne() = runTest {
+        val source = ScanCacheDataSourceImpl(database(), TestDispatchers())
+        val projection = CacheProjection(source)
+
+        projection.project(
+            "users/u1/data/Dates",
+            """{"2026-01-01":{"date":20454,"drinkType":"Full"}}""",
+        )
+        projection.project(
+            "a@b.com/Dates",
+            """{"2026-01-02":{"date":20455,"drinkType":"Half"}}""",
+        )
+        projection.project("email_index/a@b.com", """{"uid":"u1"}""")
+
+        val users = (source.logicalUsers() as Result.Success).data
+        assertEquals(1, users.size)
+        val user = users.single()
+        assertEquals("a@b.com", user.id)
+        assertEquals("u1", user.uid)
+        assertEquals("a@b.com", user.email)
+        assertTrue(user.hasLegacy)
+        assertTrue(user.hasNew)
+        val days = (source.daysForUser("a@b.com") as Result.Success).data
+        assertEquals(2, days.size)
+        assertEquals(emptyList(), (source.daysForUser("u1") as Result.Success).data)
+    }
+
+    @Test
+    fun deletingLegacyEmailSubtreeClearsLogicalUserAndRegistry() = runTest {
+        val source = ScanCacheDataSourceImpl(database(), TestDispatchers())
+        source.upsertLogicalUser(
+            LogicalUser("a@b.com", null, "a@b.com", false, hasLegacy = true, hasNew = false),
+        )
+        source.upsertRegistryUser(CachedRegistryUser("a@b.com", null, "nick", "ru", "", 0.0))
+
+        source.deleteDocumentSubtree("a@b.com")
+
+        assertEquals(emptyList(), (source.logicalUsers() as Result.Success).data)
+        assertNull((source.registryUser("a@b.com") as Result.Success).data)
+    }
+
+    @Test
+    fun deletingEmailIndexClearsLogicalUserAndRegistry() = runTest {
+        val source = ScanCacheDataSourceImpl(database(), TestDispatchers())
+        source.upsertLogicalUser(
+            LogicalUser("a@b.com", "u1", "a@b.com", false, hasLegacy = true, hasNew = true),
+        )
+        source.upsertRegistryUser(CachedRegistryUser("a@b.com", "u1", "nick", "ru", "", 0.0))
+
+        source.deleteDocumentSubtree("email_index/a@b.com")
+
+        assertEquals(emptyList(), (source.logicalUsers() as Result.Success).data)
+        assertNull((source.registryUser("a@b.com") as Result.Success).data)
     }
 
     @Test

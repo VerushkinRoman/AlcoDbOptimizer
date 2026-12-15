@@ -1,7 +1,9 @@
 package com.alcodb.optimizer.feature_scan.testing
 
+import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreFieldDataSource
+import com.alcodb.optimizer.common.data.datasource.LocalStorageDataSource
 import com.alcodb.optimizer.common.data.models.CalendarData
 import com.alcodb.optimizer.common.domain.utils.DataError
 import com.alcodb.optimizer.common.domain.utils.Dispatchers
@@ -23,6 +25,7 @@ import com.alcodb.optimizer.feature_scan.domain.models.LogicalUser
 import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
 import com.alcodb.optimizer.feature_scan.domain.models.UserCalendarSummary
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers as CoroutineDispatchers
 
@@ -47,6 +50,12 @@ internal class TestScanCache : ScanCacheRepository {
     val deleteUserDataCalls = mutableListOf<Triple<String, String?, String?>>()
     var progressValue = CacheProgress()
     var resetCount = 0
+    var allObjectPathsError: Error? = null
+    var failDeleteSubtree: (String) -> Boolean = { false }
+    val deleteSubtreeAttempts = mutableListOf<String>()
+    val finishPassCalls = mutableListOf<CachePassState>()
+    var pausePassCalls = 0
+    var openPassError: Error? = null
 
     override suspend fun document(path: String): Result<CachedDocument?, Error> =
         Result.Success(documents[path])
@@ -72,7 +81,14 @@ internal class TestScanCache : ScanCacheRepository {
     }
 
     override suspend fun deleteDocumentSubtree(path: String): EmptyResult<Error> {
+        deleteSubtreeAttempts += path
+        if (failDeleteSubtree(path)) return Result.Error(DataError.DeleteError)
         documents.keys.removeAll { it == path || it.startsWith("$path/") }
+        days.removeAll { it.documentPath == path || it.documentPath.startsWith("$path/") }
+        manifest.removeAll { it.path == path || it.path.startsWith("$path/") }
+        pending.removeAll { it.path == path || it.path.startsWith("$path/") }
+        failed.removeAll { it.path == path || it.path.startsWith("$path/") }
+        done.removeAll { it == path || it.startsWith("$path/") }
         return EmptySuccessResult
     }
 
@@ -121,10 +137,13 @@ internal class TestScanCache : ScanCacheRepository {
         readsDay: Long,
         readsToday: Int,
         maxReads: Int,
-    ): EmptyResult<Error> = EmptySuccessResult
+    ): EmptyResult<Error> = openPassError?.let { Result.Error(it) } ?: EmptySuccessResult
 
     override suspend fun currentPass(): Result<CachePassRecord?, Error> = Result.Success(null)
-    override suspend fun pausePass(): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun pausePass(): EmptyResult<Error> {
+        pausePassCalls++
+        return EmptySuccessResult
+    }
     override suspend fun resumePass(): EmptyResult<Error> = EmptySuccessResult
     override suspend fun markManifestReady(at: Long): EmptyResult<Error> = EmptySuccessResult
     override suspend fun updateReads(readsUsed: Int, readsToday: Int): EmptyResult<Error> = EmptySuccessResult
@@ -133,7 +152,10 @@ internal class TestScanCache : ScanCacheRepository {
         state: CachePassState,
         stopReason: CacheStopReason?,
         finishedAt: Long,
-    ): EmptyResult<Error> = EmptySuccessResult
+    ): EmptyResult<Error> {
+        finishPassCalls += state
+        return EmptySuccessResult
+    }
 
     override suspend fun addManifestObject(manifestObject: ManifestObject): EmptyResult<Error> {
         if (manifest.none { it.path == manifestObject.path }) {
@@ -190,6 +212,16 @@ internal class TestScanCache : ScanCacheRepository {
         return EmptySuccessResult
     }
 
+    override suspend fun allObjectPaths(): Result<List<String>, Error> =
+        allObjectPathsError?.let { Result.Error(it) } ?: Result.Success(manifest.map { it.path })
+
+    override suspend fun resetCollectionsToPending(): EmptyResult<Error> = EmptySuccessResult
+
+    override suspend fun markStaleCalendarsPending(olderThan: Long, limit: Int): EmptyResult<Error> =
+        EmptySuccessResult
+
+    override suspend fun markAllCalendarsPending(): EmptyResult<Error> = EmptySuccessResult
+
     override suspend fun counts(): Result<CacheCounts, Error> = Result.Success(
         CacheCounts(
             documentsTotal = manifest.count { it.kind == "document" },
@@ -219,8 +251,12 @@ internal data class MergeCall(val collection: String, val document: String, val 
 
 internal class TestFirestore : FirestoreDocumentDataSource, FirestoreFieldDataSource {
     var failSubtreeFor: String? = null
+    var listCollectionsError: Error? = null
+    var listCollectionsStarted: CompletableDeferred<Unit>? = null
+    var listCollectionsBlock: CompletableDeferred<Unit>? = null
     var collections: List<String> = emptyList()
     var documentsByPath: Map<String, List<String>> = emptyMap()
+    var listDocumentsError: Error? = null
     var subcollectionsByPath: Map<String, List<String>> = emptyMap()
     var payloads: Map<String, Map<String, Any>> = emptyMap()
     var readError: Error? = null
@@ -231,9 +267,13 @@ internal class TestFirestore : FirestoreDocumentDataSource, FirestoreFieldDataSo
     val deletedSubtrees = mutableListOf<String>()
     val deletedFields = mutableListOf<Pair<String, String>>()
 
-    override suspend fun listCollections(): Result<List<String>, Error> = Result.Success(collections)
+    override suspend fun listCollections(): Result<List<String>, Error> {
+        listCollectionsStarted?.complete(Unit)
+        listCollectionsBlock?.await()
+        return listCollectionsError?.let { Result.Error(it) } ?: Result.Success(collections)
+    }
     override suspend fun listDocumentsByPath(collectionPath: String): Result<List<String>, Error> =
-        Result.Success(documentsByPath[collectionPath].orEmpty())
+        listDocumentsError?.let { Result.Error(it) } ?: Result.Success(documentsByPath[collectionPath].orEmpty())
     override suspend fun listSubcollections(documentPath: String): Result<List<String>, Error> =
         Result.Success(subcollectionsByPath[documentPath].orEmpty())
     override suspend fun getDocumentByPath(path: String): Result<Map<String, Any>?, Error> {
@@ -278,12 +318,55 @@ internal class TestFirestore : FirestoreDocumentDataSource, FirestoreFieldDataSo
     override fun resetReadCount() = Unit
 }
 
+internal class TestFirestoreDataSource(
+    val delegate: TestFirestore = TestFirestore(),
+) : FirestoreDataSource,
+    FirestoreDocumentDataSource by delegate,
+    FirestoreFieldDataSource by delegate {
+    override suspend fun deleteAuthUser(uid: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun deleteAuthUserByEmail(email: String): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun listAllAuthUsers(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun getRegistryEmails(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error> = Result.Success(null)
+    override suspend fun setRegistryUserData(email: String, data: Map<String, Any?>): EmptyResult<Error> =
+        EmptySuccessResult
+    override suspend fun deleteRegistryEmail(email: String): EmptyResult<Error> = EmptySuccessResult
+}
+
+internal class TestLocalStorageDataSource : LocalStorageDataSource {
+    var lastScanDate = 0L
+    var readsUsedToday = 0
+    var cleared = false
+
+    override fun getLastScanDate(): Result<Long, Error> = Result.Success(lastScanDate)
+    override fun setLastScanDate(date: Long): EmptyResult<Error> {
+        lastScanDate = date
+        return EmptySuccessResult
+    }
+    override fun getReadsUsedToday(): Result<Int, Error> = Result.Success(readsUsedToday)
+    override fun setReadsUsedToday(count: Int): EmptyResult<Error> {
+        readsUsedToday = count
+        return EmptySuccessResult
+    }
+    override fun clearProgress(): EmptyResult<Error> {
+        cleared = true
+        return EmptySuccessResult
+    }
+}
+
 internal class TestScanDataSource : ScanDataSource {
     val restoredDates = mutableListOf<Pair<String, Map<String, Any?>>>()
     val restoredRegistry = mutableListOf<Pair<String, Map<String, Any?>>>()
     val deletedCollections = mutableListOf<String>()
+    var failRestoreRegistry = false
+    var collections: List<String> = emptyList()
+    var registryIds: List<String> = emptyList()
+    var authEmails: List<String> = emptyList()
+    var collectionDocuments: Map<String, List<String>> = emptyMap()
 
-    override suspend fun getAllCollections(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun getAllCollections(): Result<List<String>, Error> = Result.Success(collections)
+    override suspend fun listCollectionDocumentIds(collection: String): Result<List<String>, Error> =
+        Result.Success(collectionDocuments[collection].orEmpty())
     override suspend fun getUserDates(userId: String): Result<CalendarData, Error> = Result.Success(emptyMap())
     override suspend fun deleteUserCollection(userId: String): EmptyResult<Error> {
         deletedCollections += userId
@@ -298,10 +381,11 @@ internal class TestScanDataSource : ScanDataSource {
     }
     override suspend fun restoreUserRegistryData(email: String, data: Map<String, Any?>): EmptyResult<Error> {
         restoredRegistry += email to data
+        if (failRestoreRegistry) return Result.Error(DataError.WriteError)
         return EmptySuccessResult
     }
-    override suspend fun getRegistryUserIds(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun getRegistryUserIds(): Result<List<String>, Error> = Result.Success(registryIds)
     override suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error> = Result.Success(null)
-    override suspend fun listAllAuthUsers(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun listAllAuthUsers(): Result<List<String>, Error> = Result.Success(authEmails)
     override fun getReadCount(): Long = 0
 }

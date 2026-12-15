@@ -19,12 +19,16 @@ import com.alcodb.optimizer.feature_scan.domain.models.CachedRegistryUser
 import com.alcodb.optimizer.feature_scan.domain.models.LogicalUser
 import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
 import kotlin.time.Clock
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal class ScanCacheDataSourceImpl(
     private val database: OptimizerDatabase,
     private val dispatchers: Dispatchers,
 ) : ScanCacheDataSource {
+
+    private val dbMutex = Mutex()
 
     override suspend fun openPass(
         readsDay: Long,
@@ -155,6 +159,18 @@ internal class ScanCacheDataSourceImpl(
         database.scanObjectQueries.resetFailedToPending()
     }
 
+    override suspend fun resetCollectionsToPending(): EmptyResult<Error> = write {
+        database.scanObjectQueries.resetCollectionsToPending(updatedAt = now())
+    }
+
+    override suspend fun markStaleCalendarsPending(olderThan: Long, limit: Int): EmptyResult<Error> = write {
+        database.scanObjectQueries.markStaleCalendarsPending(threshold = olderThan, limit = limit.toLong())
+    }
+
+    override suspend fun markAllCalendarsPending(): EmptyResult<Error> = write {
+        database.scanObjectQueries.markAllCalendarsPending()
+    }
+
     override suspend fun counts(): Result<CacheCounts, Error> = read {
         val documents = database.scanObjectQueries.countDocuments().executeAsOne().toInt()
         val documentStatuses = database.scanObjectQueries.countByStatus()
@@ -199,7 +215,7 @@ internal class ScanCacheDataSourceImpl(
     }
 
     override suspend fun documentsUnder(prefix: String): Result<List<CachedDocument>, Error> = read {
-        database.cachedDocumentQueries.documentsUnder(path = prefix, prefix = "$prefix/%")
+        database.cachedDocumentQueries.documentsUnder(path = prefix)
             .executeAsList()
             .map { row ->
                 CachedDocument(
@@ -216,10 +232,29 @@ internal class ScanCacheDataSourceImpl(
     }
 
     override suspend fun deleteDocumentSubtree(path: String): EmptyResult<Error> = write {
-        val prefix = "$path/%"
-        database.scanObjectQueries.deleteSubtree(path = path, prefix = prefix)
-        database.cachedDocumentQueries.deleteDocumentsUnder(path = path, prefix = prefix)
-        database.cachedDayQueries.deleteDaysUnder(documentPath = path, prefix = prefix)
+        database.scanObjectQueries.deleteSubtree(path = path)
+        database.cachedDocumentQueries.deleteDocumentsUnder(path = path)
+        database.cachedDayQueries.deleteDaysUnder(documentPath = path)
+        // Связанные логические пользователи и записи реестра удаляются вместе с поддеревом.
+        val uid = path.substringAfter('/', "").takeIf { segment ->
+            path.startsWith("users/") || path.startsWith("anonymous_user/")
+        }?.takeIf { it.isNotBlank() && !it.contains('/') }
+        if (uid != null) {
+            database.logicalUserQueries.logicalUserByUid(uid).executeAsOneOrNull()?.id?.let { logicalUserId ->
+                database.logicalUserQueries.deleteLogicalUser(logicalUserId)
+            }
+        }
+        val email = when {
+            path.startsWith("email_index/") -> path.substringAfter("email_index/")
+            path.contains('@') && !path.contains('/') -> path
+            else -> null
+        }
+        if (email != null) {
+            database.logicalUserQueries.logicalUserByEmail(email).executeAsOneOrNull()?.let { logicalUser ->
+                database.logicalUserQueries.deleteLogicalUser(logicalUser.id)
+            }
+            database.cachedRegistryUserQueries.deleteRegistryUser(email)
+        }
     }
 
     override suspend fun deleteAllDocuments(): EmptyResult<Error> = write {
@@ -376,19 +411,25 @@ internal class ScanCacheDataSourceImpl(
         )
 
     private suspend fun <T> read(block: () -> T): Result<T, Error> = withContext(dispatchers.io) {
-        try {
-            Result.Success(block())
-        } catch (_: Exception) {
-            Result.Error(DataError.ReadError)
+        dbMutex.withLock {
+            try {
+                Result.Success(block())
+            } catch (e: Exception) {
+                println("[Cache] read failed: ${e.message}")
+                Result.Error(DataError.ReadError)
+            }
         }
     }
 
     private suspend fun write(block: () -> Unit): EmptyResult<Error> = withContext(dispatchers.io) {
-        try {
-            block()
-            EmptySuccessResult
-        } catch (_: Exception) {
-            Result.Error(DataError.WriteError)
+        dbMutex.withLock {
+            try {
+                block()
+                EmptySuccessResult
+            } catch (e: Exception) {
+                println("[Cache] write failed: ${e.message}")
+                Result.Error(DataError.WriteError)
+            }
         }
     }
 

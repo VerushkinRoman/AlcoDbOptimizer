@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
+import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -56,6 +57,45 @@ class UserDeletionServiceTest {
         assertEquals(3, data.total)
         assertEquals(listOf("bad"), data.failedUsers.map { it.id })
         assertEquals(listOf("bad"), state.inactiveUsers.map { it.id })
+    }
+
+    @Test
+    fun deleteAllCreatesFullBackupForEachRegisteredUser() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backupDir = File(System.getProperty("java.io.tmpdir"), "alcodb-backup-test-${System.nanoTime()}")
+        val scanDataSource = FakeScanDataSource()
+        val state = ScanStateStore()
+        val stateJson = Json { ignoreUnknownKeys = true; prettyPrint = true }
+        val service = UserDeletionService(
+            scanDataSource = scanDataSource,
+            firestore = FakeFirestore(),
+            firestoreFields = FakeFirestore(),
+            cache = FakeCache(),
+            cacheMirror = FakeCache(),
+            dispatchers = TestDispatchers(dispatcher),
+            state = state,
+            backups = BackupService(
+                scanDataSource,
+                FakeFirestore(),
+                FakeCache(),
+                FakeCache(),
+                TestDispatchers(dispatcher),
+                stateJson,
+                backupDir.absolutePath,
+            ),
+            json = stateJson,
+        )
+        state.inactiveUsers = listOf(registeredUser("reg@example.com"), user("anon"))
+
+        val result = service.deleteAllInactiveUsers()
+
+        assertTrue(result is Result.Success)
+        assertEquals(2, result.data.deleted)
+        val backups = backupDir.listFiles { file -> file.name.startsWith("backup_user_reg@example.com_") }
+            .orEmpty()
+        assertTrue(backups.isNotEmpty())
+        assertTrue(backupDir.listFiles { file -> file.name.startsWith("backup_user_anon_") }.orEmpty().isEmpty())
+        backupDir.deleteRecursively()
     }
 
     @Test
@@ -119,6 +159,9 @@ class UserDeletionServiceTest {
         override suspend fun getAllCollections(): Result<List<String>, Error> =
             Result.Success(emptyList())
 
+        override suspend fun listCollectionDocumentIds(collection: String): Result<List<String>, Error> =
+            Result.Success(emptyList())
+
         override suspend fun getUserDates(userId: String): Result<CalendarData, Error> =
             Result.Success(emptyMap())
 
@@ -171,6 +214,15 @@ class UserDeletionServiceTest {
         fun user(id: String) = InactiveUser(
             id = id,
             isAnonymous = true,
+            lastDrinkDate = 0L,
+            allDates = emptyMap(),
+            totalDays = 0,
+            drinkDays = 0,
+        )
+
+        fun registeredUser(id: String) = InactiveUser(
+            id = id,
+            isAnonymous = false,
             lastDrinkDate = 0L,
             allDates = emptyMap(),
             totalDays = 0,

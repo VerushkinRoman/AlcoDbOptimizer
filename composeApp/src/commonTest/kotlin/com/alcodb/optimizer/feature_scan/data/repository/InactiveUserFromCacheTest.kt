@@ -66,13 +66,36 @@ class InactiveUserFromCacheTest {
         assertTrue(users.data.isEmpty())
     }
 
-    private fun day(user: String, epoch: Long, drinkType: String?) = CachedDay(
+    @Test
+    fun dayConflictUsesHigherSourcePriority() = runTest {
+        val cache = TestScanCache().apply {
+            logical += LogicalUser("anon", "anon", null, true, false, true)
+            // Новая схема (приоритет 2) старше legacy (приоритет 0) по дате,
+            // но при конфликте ключа дня должна выбираться именно она.
+            days += day("anon", today - 200, "Full", priority = 2, key = "same")
+            days += day("anon", today - 100, "Full", priority = 0, key = "same")
+        }
+
+        val users = InactiveUserReader(cache, InactiveUserDetector()).read()
+
+        assertTrue(users is Result.Success)
+        assertEquals(1, users.data.size)
+        assertEquals(today - 200, users.data.single().lastDrinkDate)
+    }
+
+    private fun day(
+        user: String,
+        epoch: Long,
+        drinkType: String?,
+        priority: Int = 2,
+        key: String = "day",
+    ) = CachedDay(
         documentPath = "users/$user/data/Dates",
         logicalUserId = user,
-        dayKey = "day",
+        dayKey = key,
         epochDay = epoch,
         drinkType = drinkType,
         drinkingPlace = null,
-        sourcePriority = 2,
+        sourcePriority = priority,
     )
 }

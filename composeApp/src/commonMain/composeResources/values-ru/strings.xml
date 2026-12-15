@@ -3,6 +3,7 @@
     <string name="app_name">AlcoDbOptimizer</string>
 
     <string name="start_scan">Начать сканирование</string>
+    <string name="start_over">Начать сначала</string>
     <string name="continue_scan">Продолжить сканирование</string>
     <string name="stop">Остановить</string>
     <string name="pause">Пауза</string>
@@ -173,4 +174,18 @@
     <string name="cache_stop_service_unavailable">сервис недоступен</string>
     <string name="cache_stop_user_stopped">остановлено пользователем</string>
     <string name="cache_stop_unknown">неизвестная причина</string>
+    <string name="full_refresh_title">Обновить кэш?</string>
+    <string name="full_refresh_message">Все календари будут перечитаны в пределах дневного лимита.</string>
+    <string name="full_refresh_confirm">Обновить кэш</string>
+    <string name="remote_copy">Копировать документ</string>
+    <string name="remote_copy_title">Копирование документа Dates</string>
+    <string name="remote_copy_search">Найти</string>
+    <string name="remote_copy_collection">Коллекция</string>
+    <string name="remote_copy_document">Документ</string>
+    <string name="remote_copy_overwrite">Перезаписать</string>
+    <string name="remote_copy_confirm_title">Подтвердите перезапись</string>
+    <string name="actualize_remove_all_confirm_title">Удалить всех потерянных пользователей?</string>
+    <string name="actualize_remove_all_confirm_message">Все потерянные пользователи реестра будут удалены.</string>
+    <string name="auth_check_remove_all_confirm_title">Удалить всех потерянных auth-пользователей?</string>
+    <string name="auth_check_remove_all_confirm_message">Все перечисленные auth-пользователи будут удалены.</string>
 </resources>

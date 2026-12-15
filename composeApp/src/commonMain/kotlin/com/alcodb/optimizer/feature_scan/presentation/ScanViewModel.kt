@@ -6,6 +6,7 @@ import com.alcodb.optimizer.common.presentation.utils.BaseSharedViewModel
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
 import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
+import com.alcodb.optimizer.feature_scan.presentation.coordinators.RemoteDocumentCopyCoordinator
 import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.AuthCleanupCoordinator
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.DeletionCoordinator
@@ -17,8 +18,10 @@ import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenAction
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 import kotlinx.coroutines.flow.collectLatest
+@Suppress("LargeClass")
 class ScanViewModel(
     private val scanRepository: ScanRepository,
+    private val remoteCopy: RemoteDocumentCopyCoordinator? = null,
     private val initFirebase: suspend () -> Unit,
 ) : BaseSharedViewModel<ScanScreenState, ScanScreenAction, ScanScreenEvent>(
     initialState = ScanScreenState()
@@ -40,9 +43,52 @@ class ScanViewModel(
             ScanScreenEvent.OnContinueScan -> onStartScan()
             ScanScreenEvent.OnRetryFailed -> retryFailed()
             ScanScreenEvent.OnCacheResetClick -> viewState = viewState.copy(isCacheResetDialogVisible = true)
-            ScanScreenEvent.OnCacheResetConfirm -> onCacheResetConfirm()
+            ScanScreenEvent.OnCacheResetConfirm -> {
+                viewState = viewState.copy(isCacheResetDialogVisible = false)
+                withViewModelScope {
+                    cache.reset()
+                        .onSuccess {
+                            viewState = cache.cleared(viewState)
+                            viewAction = ScanScreenAction.ShowCacheResetDone
+                        }
+                        .onError { viewAction = ScanScreenAction.ShowError(it) }
+                }
+            }
             ScanScreenEvent.OnCacheResetDismiss ->
                 viewState = viewState.copy(isCacheResetDialogVisible = false)
+            ScanScreenEvent.OnFullRefreshClick ->
+                viewState = viewState.copy(isFullRefreshConfirmVisible = true)
+            ScanScreenEvent.OnFullRefreshConfirm -> {
+                viewState = viewState.copy(
+                    isFullRefreshConfirmVisible = false,
+                    isScanning = true,
+                    isPaused = false,
+                    errorMessage = null,
+                    maxReads = viewState.readLimit,
+                )
+                withViewModelScope {
+                    scanRepository.startFullRefresh(maxReads = viewState.readLimit)
+                        .onSuccess {
+                            viewState = viewState.copy(isScanning = false)
+                            viewAction = if (viewState.cacheDocumentsFailed > 0) {
+                                ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
+                            } else {
+                                ScanScreenAction.ShowScanComplete
+                            }
+                        }
+                        .onError { error ->
+                            println("[ViewModel] Full refresh error: $error")
+                            viewState = viewState.copy(isScanning = false)
+                            viewAction = if (error == ScanError.ScanPaused) {
+                                null
+                            } else {
+                                scanActionFor(error, viewState.maxReads, viewState.cacheStopReason)
+                            }
+                        }
+                }
+            }
+            ScanScreenEvent.OnFullRefreshDismiss ->
+                viewState = viewState.copy(isFullRefreshConfirmVisible = false)
             ScanScreenEvent.OnStopScan -> {
                 viewState = viewState.copy(isScanning = false, isPaused = false)
                 withViewModelScope { scanRepository.stopScan() }
@@ -86,13 +132,27 @@ class ScanViewModel(
             ScanScreenEvent.OnActualizeClick -> loadOrphanedRegistryUsers()
             ScanScreenEvent.OnActualizeDismiss -> viewState = registryCleanup.dismiss(viewState)
             is ScanScreenEvent.OnActualizeFilterChanged -> viewState = registryCleanup.filterChanged(viewState, viewEvent.filter)
-            ScanScreenEvent.OnActualizeRemoveAll -> removeAllOrphanedUsers()
+            ScanScreenEvent.OnActualizeRemoveAll ->
+                viewState = viewState.copy(isActualizeRemoveAllConfirmVisible = true)
+            ScanScreenEvent.OnActualizeRemoveAllConfirm -> {
+                viewState = viewState.copy(isActualizeRemoveAllConfirmVisible = false)
+                removeAllOrphanedUsers()
+            }
+            ScanScreenEvent.OnActualizeRemoveAllDismiss ->
+                viewState = viewState.copy(isActualizeRemoveAllConfirmVisible = false)
             is ScanScreenEvent.OnActualizeRemoveSingle ->
                 removeSingleOrphanedUser(viewEvent.user.email)
             ScanScreenEvent.OnAuthCheckClick -> loadAuthOrphans()
             ScanScreenEvent.OnAuthCheckDismiss -> viewState = authCleanup.dismiss(viewState)
             is ScanScreenEvent.OnAuthCheckFilterChanged -> viewState = authCleanup.filterChanged(viewState, viewEvent.filter)
-            ScanScreenEvent.OnAuthCheckDeleteAll -> deleteAllAuthOrphans()
+            ScanScreenEvent.OnAuthCheckDeleteAll ->
+                viewState = viewState.copy(isAuthCheckDeleteAllConfirmVisible = true)
+            ScanScreenEvent.OnAuthCheckDeleteAllConfirm -> {
+                viewState = viewState.copy(isAuthCheckDeleteAllConfirmVisible = false)
+                deleteAllAuthOrphans()
+            }
+            ScanScreenEvent.OnAuthCheckDeleteAllDismiss ->
+                viewState = viewState.copy(isAuthCheckDeleteAllConfirmVisible = false)
             is ScanScreenEvent.OnAuthCheckDeleteSingle -> deleteSingleAuthOrphan(viewEvent.email)
             ScanScreenEvent.OnLostSearchClick -> viewState = lostSearch.open(viewState)
             ScanScreenEvent.OnLostSearchDismiss -> viewState = lostSearch.dismiss(viewState)
@@ -107,6 +167,18 @@ class ScanViewModel(
                 viewState = viewState.copy(isSessionMessagesDialogVisible = true)
             ScanScreenEvent.OnSessionMessagesDismiss ->
                 viewState = viewState.copy(isSessionMessagesDialogVisible = false)
+            is ScanScreenEvent.OnRemoteCopyClick,
+            is ScanScreenEvent.OnRemoteCopyDismiss,
+            is ScanScreenEvent.OnRemoteCopyQueryChanged,
+            is ScanScreenEvent.OnRemoteCopySearch,
+            is ScanScreenEvent.OnRemoteCopySourceCollectionSelected,
+            is ScanScreenEvent.OnRemoteCopySourceDocumentSelected,
+            is ScanScreenEvent.OnRemoteCopyTargetCollectionSelected,
+            is ScanScreenEvent.OnRemoteCopyTargetDocumentSelected,
+            is ScanScreenEvent.OnRemoteCopyConfirmClick,
+            is ScanScreenEvent.OnRemoteCopyConfirm,
+            is ScanScreenEvent.OnRemoteCopyConfirmDismiss -> remoteCopyHandler.handle(viewEvent)
+
             else -> viewState = lostSearch.applyEvent(viewState, viewEvent)
         }
     }
@@ -267,17 +339,6 @@ class ScanViewModel(
                 }
         }
     }
-    private fun onCacheResetConfirm() {
-        viewState = viewState.copy(isCacheResetDialogVisible = false)
-        withViewModelScope {
-            cache.reset()
-                .onSuccess {
-                    viewState = cache.cleared(viewState)
-                    viewAction = ScanScreenAction.ShowCacheResetDone
-                }
-                .onError { viewAction = ScanScreenAction.ShowError(it) }
-        }
-    }
     private fun retryFailed() {
         withViewModelScope {
             cache.retryFailed()
@@ -402,6 +463,100 @@ class ScanViewModel(
                 }
         }
     }
+
+    inner class RemoteCopyHandler {
+        fun handle(viewEvent: ScanScreenEvent) {
+            when (viewEvent) {
+                ScanScreenEvent.OnRemoteCopyClick ->
+                    viewState = viewState.copy(isRemoteCopyDialogVisible = true, remoteCopyError = null)
+                ScanScreenEvent.OnRemoteCopyDismiss ->
+                    viewState = viewState.copy(isRemoteCopyDialogVisible = false)
+                is ScanScreenEvent.OnRemoteCopyQueryChanged ->
+                    viewState = viewState.copy(remoteCopyQuery = viewEvent.query)
+                ScanScreenEvent.OnRemoteCopySearch -> {
+                    val coordinator = remoteCopy ?: return
+                    viewState = viewState.copy(isRemoteCopyLoading = true, remoteCopyError = null)
+                    withViewModelScope {
+                        coordinator.searchCollections(viewState.remoteCopyQuery)
+                            .onSuccess { collections ->
+                                viewState = viewState.copy(
+                                    remoteCopyCollections = collections,
+                                    isRemoteCopyLoading = false,
+                                )
+                            }
+                            .onError { error ->
+                                viewState = viewState.copy(
+                                    isRemoteCopyLoading = false,
+                                    remoteCopyError = error.toString(),
+                                )
+                                viewAction = ScanScreenAction.ShowError(error)
+                            }
+                    }
+                }
+                is ScanScreenEvent.OnRemoteCopySourceCollectionSelected -> {
+                    val coordinator = remoteCopy ?: return
+                    viewState = viewState.copy(
+                        remoteCopySourceCollection = viewEvent.collection,
+                        remoteCopySourceDocuments = emptyList(),
+                        remoteCopySourceDocument = null,
+                    )
+                    withViewModelScope {
+                        coordinator.listDocuments(viewEvent.collection)
+                            .onSuccess { documents ->
+                                viewState = viewState.copy(remoteCopySourceDocuments = documents)
+                            }
+                            .onError { viewAction = ScanScreenAction.ShowError(it) }
+                    }
+                }
+                is ScanScreenEvent.OnRemoteCopySourceDocumentSelected ->
+                    viewState = viewState.copy(remoteCopySourceDocument = viewEvent.document)
+                is ScanScreenEvent.OnRemoteCopyTargetCollectionSelected -> {
+                    val coordinator = remoteCopy ?: return
+                    viewState = viewState.copy(
+                        remoteCopyTargetCollection = viewEvent.collection,
+                        remoteCopyTargetDocuments = emptyList(),
+                        remoteCopyTargetDocument = null,
+                    )
+                    withViewModelScope {
+                        coordinator.listDocuments(viewEvent.collection)
+                            .onSuccess { documents ->
+                                viewState = viewState.copy(remoteCopyTargetDocuments = documents)
+                            }
+                            .onError { viewAction = ScanScreenAction.ShowError(it) }
+                    }
+                }
+                is ScanScreenEvent.OnRemoteCopyTargetDocumentSelected ->
+                    viewState = viewState.copy(remoteCopyTargetDocument = viewEvent.document)
+                ScanScreenEvent.OnRemoteCopyConfirmClick ->
+                    viewState = viewState.copy(isRemoteCopyConfirmVisible = true)
+                ScanScreenEvent.OnRemoteCopyConfirm -> {
+                    val coordinator = remoteCopy ?: return
+                    val sourceCollection = viewState.remoteCopySourceCollection ?: return
+                    val sourceDocument = viewState.remoteCopySourceDocument ?: return
+                    val targetCollection = viewState.remoteCopyTargetCollection ?: return
+                    val targetDocument = viewState.remoteCopyTargetDocument ?: return
+                    viewState = viewState.copy(isRemoteCopyConfirmVisible = false, isRemoteCopyLoading = true)
+                    withViewModelScope {
+                        coordinator.copy(sourceCollection, sourceDocument, targetCollection, targetDocument)
+                            .onSuccess {
+                                viewState = viewState.copy(isRemoteCopyLoading = false)
+                                viewAction = ScanScreenAction.ShowCacheResetDone
+                            }
+                            .onError { error ->
+                                viewState = viewState.copy(isRemoteCopyLoading = false)
+                                viewAction = ScanScreenAction.ShowError(error)
+                            }
+                    }
+                }
+                ScanScreenEvent.OnRemoteCopyConfirmDismiss ->
+                    viewState = viewState.copy(isRemoteCopyConfirmVisible = false)
+                else -> Unit
+            }
+        }
+    }
+
+    private val remoteCopyHandler = RemoteCopyHandler()
+
 }
 
 private const val MAX_SESSION_MESSAGES = 200
@@ -419,4 +574,5 @@ private fun scanActionFor(
     }
 
     else -> ScanScreenAction.ShowError(error)
+
 }

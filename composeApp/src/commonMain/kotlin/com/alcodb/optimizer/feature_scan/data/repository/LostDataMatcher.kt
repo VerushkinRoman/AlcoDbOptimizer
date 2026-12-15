@@ -130,7 +130,8 @@ internal class LostDataMatcher {
     }
 
     private fun epochDayToDate(epochDays: Long): LocalDate? = try {
-        if (epochDays <= 0L) null else LocalDate.fromEpochDays(epochDays.toInt())
+        if (epochDays <= 0L || epochDays > Int.MAX_VALUE) return null
+        LocalDate.fromEpochDays(epochDays.toInt())
     } catch (_: Exception) {
         null
     }

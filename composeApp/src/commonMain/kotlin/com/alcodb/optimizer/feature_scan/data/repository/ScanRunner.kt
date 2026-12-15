@@ -15,6 +15,7 @@ import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanProgressState
 import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import kotlin.time.Clock
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -38,11 +39,29 @@ internal class ScanRunner(
     private val scanMutex = Mutex()
     private val control = PassControl()
 
+    @Volatile
+    private var passActive = false
+
     suspend fun startScan(maxReads: Int): EmptyResult<Error> = scanMutex.withLock {
-        startScanLocked(maxReads)
+        startScanLocked(maxReads, RefreshMode.None)
     }
 
-    private suspend fun startScanLocked(maxReads: Int): EmptyResult<Error> =
+    suspend fun startIncrementalRefresh(
+        maxReads: Int,
+        staleLimit: Int = 0,
+    ): EmptyResult<Error> = scanMutex.withLock {
+        startScanLocked(maxReads, RefreshMode.Incremental, staleLimit)
+    }
+
+    suspend fun startFullRefresh(maxReads: Int): EmptyResult<Error> = scanMutex.withLock {
+        startScanLocked(maxReads, RefreshMode.Full)
+    }
+
+    private suspend fun startScanLocked(
+        maxReads: Int,
+        refreshMode: RefreshMode = RefreshMode.None,
+        staleLimit: Int = 0,
+    ): EmptyResult<Error> =
         withContext(dispatchers.io) {
             control.resume()
             val effectiveMaxReads = maxReads.coerceAtLeast(1)
@@ -71,13 +90,32 @@ internal class ScanRunner(
                     return@withContext Result.Error(ScanError.DailyLimitReached)
                 }
 
+                passActive = true
                 val pass = cache.currentPass().getOrNull()
                 if (pass == null || pass.status !in RESUMABLE_STATUSES) {
-                    cache.openPass(
-                        readsDay = today,
-                        readsToday = readsToday,
-                        maxReads = effectiveMaxReads,
-                    )
+                    when (
+                        val opened = cache.openPass(
+                            readsDay = today,
+                            readsToday = readsToday,
+                            maxReads = effectiveMaxReads,
+                        )
+                    ) {
+                        is Result.Error -> {
+                            println("[Scan] open pass failed: ${opened.error}")
+                            passActive = false
+                            return@withContext Result.Error(opened.error.toScanError())
+                        }
+                        is Result.Success -> Unit
+                    }
+                    // Новый проход: перечитать манифест и сверить кэш с базой.
+                    when (val reset = cache.resetCollectionsToPending()) {
+                        is Result.Error -> {
+                            println("[Scan] reset collections failed: ${reset.error}")
+                            passActive = false
+                            return@withContext Result.Error(reset.error.toScanError())
+                        }
+                        is Result.Success -> Unit
+                    }
                 } else if (pass.status == PASS_STATUS_PAUSED) {
                     cache.resumePass()
                 }
@@ -98,17 +136,22 @@ internal class ScanRunner(
                     when (val walked = manifest.walk(control)) {
                         is Result.Error -> {
                             println("[Scan] manifest walk failed: ${walked.error}")
+                            passActive = false
                             state.progress = state.progress.copy(isScanning = false)
                             return@withContext Result.Error(walked.error.toScanError())
                         }
 
                         is Result.Success -> when (walked.data) {
                             WalkOutcome.Stopped -> {
+                                finishStoppedPass()
+                                passActive = false
                                 state.progress = state.progress.copy(isScanning = false)
                                 return@withContext Result.Error(ScanError.ScanStopped)
                             }
 
                             WalkOutcome.Paused -> {
+                                cache.pausePass()
+                                passActive = false
                                 state.progress = state.progress.copy(isScanning = false)
                                 return@withContext Result.Error(ScanError.ScanPaused)
                             }
@@ -116,6 +159,19 @@ internal class ScanRunner(
                             WalkOutcome.Complete -> Unit
                         }
                     }
+                }
+
+                when (refreshMode) {
+                    RefreshMode.Incremental -> {
+                        val counts = countsOrNull()
+                        val doneCalendars = counts?.calendarsDone ?: 0
+                        val limit = if (staleLimit > 0) staleLimit else (doneCalendars / 10).coerceAtLeast(1)
+                        val threshold = Clock.System.now().toEpochMilliseconds() - 7L * 24 * 60 * 60 * 1000
+                        cache.markStaleCalendarsPending(olderThan = threshold, limit = limit)
+                    }
+
+                    RefreshMode.Full -> cache.markAllCalendarsPending()
+                    RefreshMode.None -> Unit
                 }
 
                 state.progress = ScanProgressState(
@@ -126,6 +182,7 @@ internal class ScanRunner(
                     maxReads = effectiveMaxReads,
                     lastScanDate = today,
                     canScanToday = true,
+                    isRefreshMode = refreshMode != RefreshMode.None,
                 )
 
                 val result = loader.load(
@@ -147,6 +204,8 @@ internal class ScanRunner(
                 cache.updateReads(readsUsed = result.readsUsed, readsToday = result.readsUsed)
 
                 if (result.stop == LoadStop.Paused) {
+                    cache.pausePass()
+                    passActive = false
                     state.progress = state.progress.copy(isScanning = false)
                     return@withContext Result.Error(ScanError.ScanPaused)
                 }
@@ -162,6 +221,7 @@ internal class ScanRunner(
                     stopReason = result.stop.toStopReason(),
                     finishedAt = now,
                 )
+                passActive = false
 
                 refreshInactiveUsersInternal()
 
@@ -180,6 +240,7 @@ internal class ScanRunner(
             } catch (e: Exception) {
                 println("[Scan] FATAL ERROR: ${e.message}")
                 e.printStackTrace()
+                passActive = false
                 state.progress = state.progress.copy(isScanning = false)
                 Result.Error(ScanError.FailedToReadDatabase)
             }
@@ -187,20 +248,24 @@ internal class ScanRunner(
 
     suspend fun stopScan(): EmptyResult<Error> = withContext(dispatchers.io) {
         control.requestStop()
-        cache.finishPass(
-            state = CachePassState.Stopped,
-            stopReason = CacheStopReason.UserStopped,
-            finishedAt = Clock.System.now().toEpochMilliseconds(),
-        )
+        if (!passActive) finishStoppedPass()
         state.progress = state.progress.copy(isScanning = false, canScanToday = true)
         EmptySuccessResult
     }
 
     suspend fun pauseScan(): EmptyResult<Error> = withContext(dispatchers.io) {
         control.requestPause()
-        cache.pausePass()
+        if (!passActive) cache.pausePass()
         state.progress = state.progress.copy(isScanning = false, canScanToday = true)
         EmptySuccessResult
+    }
+
+    private suspend fun finishStoppedPass() {
+        cache.finishPass(
+            state = CachePassState.Stopped,
+            stopReason = CacheStopReason.UserStopped,
+            finishedAt = Clock.System.now().toEpochMilliseconds(),
+        )
     }
 
     suspend fun resumeScan(): EmptyResult<Error> = withContext(dispatchers.io) {
@@ -219,10 +284,11 @@ internal class ScanRunner(
         localStorageDataSource.setReadsUsedToday(0)
         localStorageDataSource.setLastScanDate(0L)
         cache.updateReads(readsUsed = 0, readsToday = 0)
+        val counts = countsOrNull()
         state.progress = state.progress.copy(
             readsUsed = 0,
-            collectionsProcessed = 0,
-            collectionsTotal = 0,
+            collectionsProcessed = counts?.documentsDone ?: state.progress.collectionsProcessed,
+            collectionsTotal = counts?.documentsTotal ?: state.progress.collectionsTotal,
             maxReads = state.progress.maxReads,
             lastScanDate = 0L,
             isComplete = false,
@@ -282,6 +348,8 @@ internal class ScanRunner(
             .date
         return today.toEpochDays() * 86_400_000L
     }
+
+    private enum class RefreshMode { None, Incremental, Full }
 
     private companion object {
         const val PASS_STATUS_PAUSED = "paused"

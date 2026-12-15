@@ -20,6 +20,9 @@ SELECT * FROM logical_user WHERE id = :id;
 logicalUserByUid:
 SELECT * FROM logical_user WHERE uid = :uid;
 
+logicalUserByEmail:
+SELECT * FROM logical_user WHERE email = :email OR id = :email LIMIT 1;
+
 attachEmailToUid:
 UPDATE logical_user SET email = :email WHERE uid = :uid;
 

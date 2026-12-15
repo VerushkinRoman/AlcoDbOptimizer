@@ -16,6 +16,9 @@ class ScanDataSourceImpl(
     override suspend fun getAllCollections(): Result<List<String>, Error> =
         firestoreDataSource.listCollections()
 
+    override suspend fun listCollectionDocumentIds(collection: String): Result<List<String>, Error> =
+        firestoreDataSource.listDocumentsByPath(collection)
+
     override suspend fun getUserDates(userId: String): Result<CalendarData, Error> =
         when (val document = firestoreDataSource.getDocument(userId, DOCUMENT_DATES)) {
             is Result.Error -> document

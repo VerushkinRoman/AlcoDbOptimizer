@@ -78,6 +78,7 @@ internal class ScanRepositoryImpl(
     )
     private val authCleanup = AuthCleanupService(
         scanDataSource = scanDataSource,
+        cache = cacheRepository,
         dispatchers = dispatchers,
         collections = collections,
     )
@@ -112,8 +113,8 @@ internal class ScanRepositoryImpl(
                     isPaused = progress?.state == CachePassState.Paused,
                     isManifestPhase = progress?.isManifestPhase == true,
                     objectsFound = progress?.objectsFound ?: 0,
-                    collectionsTotal = progress?.calendarsTotal ?: 0,
-                    collectionsProcessed = progress?.calendarsDone ?: 0,
+                    collectionsTotal = progress?.documentsTotal ?: 0,
+                    collectionsProcessed = progress?.documentsDone ?: 0,
                     readsUsed = progress?.readsUsed ?: 0,
                     maxReads = maxReads,
                     lastScanDate = progress?.lastFullPassAt ?: 0L,
@@ -138,6 +139,12 @@ internal class ScanRepositoryImpl(
     override suspend fun resetCache(): EmptyResult<Error> = cacheRepository.resetCache()
 
     override suspend fun startScan(maxReads: Int): EmptyResult<Error> = runner.startScan(maxReads)
+
+    override suspend fun startIncrementalRefresh(maxReads: Int, staleLimit: Int): EmptyResult<Error> =
+        runner.startIncrementalRefresh(maxReads = maxReads, staleLimit = staleLimit)
+
+    override suspend fun startFullRefresh(maxReads: Int): EmptyResult<Error> =
+        runner.startFullRefresh(maxReads = maxReads)
 
     override suspend fun stopScan(): EmptyResult<Error> = runner.stopScan()
 

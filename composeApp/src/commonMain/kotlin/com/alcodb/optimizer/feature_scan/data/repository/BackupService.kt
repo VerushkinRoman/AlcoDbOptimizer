@@ -36,13 +36,14 @@ internal class BackupService(
     private val projection: CacheProjectionRepository,
     private val dispatchers: Dispatchers,
     private val json: Json,
+    private val backupDir: String = getBackupDir(),
 ) {
     fun write(prefix: String, payload: String) {
         val timestamp = Clock.System.now().toEpochMilliseconds()
-        writeToFile("${getBackupDir()}/backup_${prefix}_$timestamp.json", payload)
+        writeToFile("$backupDir/backup_${prefix}_$timestamp.json", payload)
     }
 
-    suspend fun writeUser(user: InactiveUser) {
+    suspend fun writeUser(user: InactiveUser): EmptyResult<Error> = try {
         val logical = projection.logicalUsers().getOrNull()
             ?.firstOrNull { it.id == user.id || it.uid == user.id || it.email == user.id }
         val uid = logical?.uid ?: if (user.isAnonymous) user.id else null
@@ -79,11 +80,15 @@ internal class BackupService(
             ),
         )
         println("[Backup] Snapshot for ${user.id}: ${days.size} days, ${documents.size} documents")
+        EmptySuccessResult
+    } catch (e: Exception) {
+        println("[Backup] writeUser ERROR for ${user.id}: ${e.message}")
+        Result.Error(ScanError.FailedToDeleteUser)
     }
 
     suspend fun getBackupEntries(): Result<List<BackupEntry>, Error> = withContext(dispatchers.io) {
         val entries = mutableListOf<BackupEntry>()
-        val dir = File(getBackupDir())
+        val dir = File(backupDir)
         if (!dir.exists()) return@withContext Result.Success(emptyList())
 
         val files = dir.listFiles { file ->
@@ -166,15 +171,18 @@ internal class BackupService(
             return Result.Error(ScanError.FailedToDeleteUser)
         }
 
+        val datesPayload = buildDatesPayload(datesData)
         for ((collection, document) in targets) {
+            val path = "$collection/$document"
             when (val result = firestore.setDocumentMerge(collection, document, datesData)) {
                 is Result.Error -> return result
-                is Result.Success -> Unit
+                is Result.Success -> saveCachedDates(path, datesPayload)
             }
         }
 
         val registryData = snapshot.user.registryData
         val registryEmail = snapshot.email ?: registryData?.email
+        val uid = snapshot.uid
         if (registryData != null && registryEmail != null) {
             val registryMap = mapOf(
                 "nickname" to registryData.nickname,
@@ -185,11 +193,19 @@ internal class BackupService(
             )
             when (val result = scanDataSource.restoreUserRegistryData(registryEmail, registryMap)) {
                 is Result.Error -> return result
-                is Result.Success -> Unit
+                is Result.Success -> projection.saveRegistryUser(
+                    CachedRegistryUser(
+                        email = registryEmail,
+                        uid = uid,
+                        nickname = registryData.nickname,
+                        locale = registryData.locale,
+                        token = registryData.token,
+                        donations = registryData.donations,
+                    ),
+                )
             }
         }
 
-        val uid = snapshot.uid
         if (!uid.isNullOrBlank() && !snapshot.email.isNullOrBlank()) {
             val indexPayload = buildJsonObject { put("uid", uid) }.toString()
             when (
@@ -200,13 +216,56 @@ internal class BackupService(
                 )
             ) {
                 is Result.Error -> return result
-                is Result.Success -> Unit
+                is Result.Success -> {
+                    cache.saveDocument("email_index/${snapshot.email}", indexPayload, indexPayload.length)
+                    projection.projectDocument("email_index/${snapshot.email}", indexPayload)
+                }
             }
-            cache.saveDocument("email_index/${snapshot.email}", indexPayload, indexPayload.length)
-            projection.projectDocument("email_index/${snapshot.email}", indexPayload)
         }
 
-        val datesPayload = buildJsonObject {
+        if (snapshot.uid.isNullOrBlank()) {
+            println("[Restore] Warning: restored ${snapshot.user.id} without uid")
+        }
+        println("[Restore] Restored snapshot for ${snapshot.user.id}: ${datesData.size} entries")
+        return EmptySuccessResult
+    }
+
+    private suspend fun restoreLegacy(user: InactiveUser): EmptyResult<Error> {
+        val datesData = user.allDates.mapValues { (_, epochDays) -> mapOf("date" to epochDays) }
+        val datesResult = scanDataSource.restoreUserDates(user.id, datesData)
+        if (datesResult is Result.Error) return Result.Error(ScanError.FailedToDeleteUser)
+        val datesPayload = buildDatesPayload(datesData)
+        saveCachedDates("${user.id}/Dates", datesPayload)
+        println("[Restore] Restored dates for ${user.id}: ${datesData.size} entries")
+
+        val regData = user.registryData
+        if (regData != null) {
+            val registryMap = mapOf(
+                "nickname" to regData.nickname,
+                "email" to regData.email,
+                "locale" to regData.locale,
+                "token" to regData.token,
+                "donations" to regData.donations,
+            )
+            val registryResult = scanDataSource.restoreUserRegistryData(regData.email, registryMap)
+            if (registryResult is Result.Error) return Result.Error(ScanError.FailedToDeleteUser)
+            projection.saveRegistryUser(
+                CachedRegistryUser(
+                    email = regData.email,
+                    uid = null,
+                    nickname = regData.nickname,
+                    locale = regData.locale,
+                    token = regData.token,
+                    donations = regData.donations,
+                ),
+            )
+            println("[Restore] Restored registry data for ${regData.email}")
+        }
+        return EmptySuccessResult
+    }
+
+    private fun buildDatesPayload(datesData: Map<String, Map<String, Any>>): String =
+        buildJsonObject {
             datesData.forEach { (key, fields) ->
                 put(
                     key,
@@ -222,51 +281,10 @@ internal class BackupService(
                 )
             }
         }.toString()
-        for ((collection, document) in targets) {
-            val path = "$collection/$document"
-            cache.saveDocument(path, datesPayload, datesPayload.length)
-            projection.projectDocument(path, datesPayload)
-        }
 
-        if (registryEmail != null && registryData != null) {
-            projection.saveRegistryUser(
-                CachedRegistryUser(
-                    email = registryEmail,
-                    uid = uid,
-                    nickname = registryData.nickname,
-                    locale = registryData.locale,
-                    token = registryData.token,
-                    donations = registryData.donations,
-                ),
-            )
-        }
-        if (snapshot.uid.isNullOrBlank()) {
-            println("[Restore] Warning: restored ${snapshot.user.id} without uid")
-        }
-        println("[Restore] Restored snapshot for ${snapshot.user.id}: ${datesData.size} entries")
-        return EmptySuccessResult
-    }
-
-    private suspend fun restoreLegacy(user: InactiveUser): EmptyResult<Error> {
-        val datesData = user.allDates.mapValues { (_, epochDays) -> mapOf("date" to epochDays) }
-        val datesResult = scanDataSource.restoreUserDates(user.id, datesData)
-        if (datesResult is Result.Error) return Result.Error(ScanError.FailedToDeleteUser)
-        println("[Restore] Restored dates for ${user.id}: ${datesData.size} entries")
-
-        val regData = user.registryData
-        if (regData != null) {
-            val registryMap = mapOf(
-                "nickname" to regData.nickname,
-                "email" to regData.email,
-                "locale" to regData.locale,
-                "token" to regData.token,
-                "donations" to regData.donations,
-            )
-            val registryResult = scanDataSource.restoreUserRegistryData(regData.email, registryMap)
-            if (registryResult is Result.Error) return Result.Error(ScanError.FailedToDeleteUser)
-            println("[Restore] Restored registry data for ${regData.email}")
-        }
-        return EmptySuccessResult
+    private suspend fun saveCachedDates(path: String, payload: String) {
+        cache.saveDocument(path, payload, payload.length)
+        projection.projectDocument(path, payload)
     }
 
     private fun extractTimestampFromFileName(fileName: String): Long {

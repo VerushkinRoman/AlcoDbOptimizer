@@ -14,13 +14,13 @@ documentByPath:
 SELECT * FROM cached_document WHERE path = :path;
 
 documentsUnder:
-SELECT * FROM cached_document WHERE path = :path OR path LIKE :prefix;
+SELECT * FROM cached_document WHERE path = :path OR substr(path, 1, length(:path) + 1) = :path || '/';
 
 deleteDocumentByPath:
 DELETE FROM cached_document WHERE path = :path;
 
 deleteDocumentsUnder:
-DELETE FROM cached_document WHERE path = :path OR path LIKE :prefix;
+DELETE FROM cached_document WHERE path = :path OR substr(path, 1, length(:path) + 1) = :path || '/';
 
 deleteAllDocuments:
 DELETE FROM cached_document;
