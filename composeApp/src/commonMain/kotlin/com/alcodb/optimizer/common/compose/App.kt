@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import com.alcodb.optimizer.common.compose.theme.AppTheme
 import com.alcodb.optimizer.common.compose.utils.rememberViewModel
 import com.alcodb.optimizer.common.core.di.Inject
-import com.alcodb.optimizer.feature_scan.compose.ScanScreen
+import com.alcodb.optimizer.feature_scan.compose.AppShell
 import com.alcodb.optimizer.feature_scan.presentation.ScanViewModel
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import org.kodein.di.compose.withDI
@@ -23,8 +23,8 @@ fun AlcoDbOptimizerApp(
     }
 
     AppTheme {
-        ScanScreen(
-            viewModel = viewModel,
+        AppShell(
+            scanViewModel = viewModel,
             modifier = modifier.fillMaxSize(),
         )
     }

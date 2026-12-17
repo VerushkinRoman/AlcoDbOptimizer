@@ -61,9 +61,13 @@ internal class ScanRunner(
         maxReads: Int,
         refreshMode: RefreshMode = RefreshMode.None,
         staleLimit: Int = 0,
-    ): EmptyResult<Error> =
-        withContext(dispatchers.io) {
-            control.resume()
+    ): EmptyResult<Error> {
+        // Сбрасываем намерение до перехода на IO: иначе быстрый Stop/Pause сразу после
+        // старта мог быть перетёрт этим resume и проход продолжался бы вопреки нажатию.
+        control.resume()
+        passActive = true
+        return try {
+            withContext(dispatchers.io) {
             val effectiveMaxReads = maxReads.coerceAtLeast(1)
             try {
                 if (!firestoreDataSource.isInitialized()) {
@@ -91,6 +95,14 @@ internal class ScanRunner(
                 }
 
                 passActive = true
+                val reads = ScanReadCounter(
+                    initialReads = readsToday,
+                    maxReads = effectiveMaxReads,
+                ) { used ->
+                    localStorageDataSource.setReadsUsedToday(used)
+                    cache.updateReads(readsUsed = used, readsToday = used)
+                    state.progress = state.progress.copy(readsUsed = used)
+                }
                 val pass = cache.currentPass().getOrNull()
                 if (pass == null || pass.status !in RESUMABLE_STATUSES) {
                     when (
@@ -116,7 +128,9 @@ internal class ScanRunner(
                         }
                         is Result.Success -> Unit
                     }
-                } else if (pass.status == PASS_STATUS_PAUSED) {
+                } else {
+                    // Продолжение существующего прохода (paused/stopped/manifest/running):
+                    // возвращаем статус running, чтобы прогресс и UI снова видели сканирование.
                     cache.resumePass()
                 }
 
@@ -133,7 +147,7 @@ internal class ScanRunner(
                         maxReads = effectiveMaxReads,
                         isComplete = false,
                     )
-                    when (val walked = manifest.walk(control)) {
+                    when (val walked = manifest.walk(control, reads)) {
                         is Result.Error -> {
                             println("[Scan] manifest walk failed: ${walked.error}")
                             passActive = false
@@ -145,15 +159,32 @@ internal class ScanRunner(
                             WalkOutcome.Stopped -> {
                                 finishStoppedPass()
                                 passActive = false
-                                state.progress = state.progress.copy(isScanning = false)
+                                state.progress = state.progress.copy(isScanning = false, isPaused = false)
                                 return@withContext Result.Error(ScanError.ScanStopped)
                             }
 
                             WalkOutcome.Paused -> {
                                 cache.pausePass()
                                 passActive = false
-                                state.progress = state.progress.copy(isScanning = false)
+                                state.progress = state.progress.copy(isScanning = false, isPaused = true)
                                 return@withContext Result.Error(ScanError.ScanPaused)
+                            }
+
+                            WalkOutcome.LimitReached -> {
+                                cache.finishPass(
+                                    state = CachePassState.Stopped,
+                                    stopReason = CacheStopReason.DailyLimit,
+                                    finishedAt = Clock.System.now().toEpochMilliseconds(),
+                                )
+                                passActive = false
+                                state.progress = state.progress.copy(
+                                    isScanning = false,
+                                    isPaused = false,
+                                    readsUsed = reads.readsUsed,
+                                    canScanToday = false,
+                                    isComplete = false,
+                                )
+                                return@withContext Result.Error(ScanError.DailyLimitReached)
                             }
 
                             WalkOutcome.Complete -> Unit
@@ -178,7 +209,7 @@ internal class ScanRunner(
                     isScanning = true,
                     collectionsTotal = countsOrNull()?.documentsTotal ?: 0,
                     collectionsProcessed = countsOrNull()?.documentsDone ?: 0,
-                    readsUsed = readsToday,
+                    readsUsed = reads.readsUsed,
                     maxReads = effectiveMaxReads,
                     lastScanDate = today,
                     canScanToday = true,
@@ -186,15 +217,12 @@ internal class ScanRunner(
                 )
 
                 val result = loader.load(
-                    readsUsed = readsToday,
-                    maxReads = effectiveMaxReads,
+                    reads = reads,
                     control = control,
-                ) { reads ->
-                    localStorageDataSource.setReadsUsedToday(reads)
-                    cache.updateReads(readsUsed = reads, readsToday = reads)
+                ) { used ->
                     val live = countsOrNull()
                     state.progress = state.progress.copy(
-                        readsUsed = reads,
+                        readsUsed = used,
                         collectionsProcessed = live?.documentsDone ?: state.progress.collectionsProcessed,
                         collectionsTotal = live?.documentsTotal ?: state.progress.collectionsTotal,
                     )
@@ -206,7 +234,7 @@ internal class ScanRunner(
                 if (result.stop == LoadStop.Paused) {
                     cache.pausePass()
                     passActive = false
-                    state.progress = state.progress.copy(isScanning = false)
+                    state.progress = state.progress.copy(isScanning = false, isPaused = true)
                     return@withContext Result.Error(ScanError.ScanPaused)
                 }
 
@@ -244,19 +272,31 @@ internal class ScanRunner(
                 state.progress = state.progress.copy(isScanning = false)
                 Result.Error(ScanError.FailedToReadDatabase)
             }
+            }
+        } finally {
+            passActive = false
         }
+    }
+
+    /** Идёт ли проход в этом процессе: на холодном старте кэш может хранить running/manifest. */
+    val isPassActive: Boolean
+        get() = passActive
+
+    /** Текущее намерение прохода: нужно UI, чтобы не показывать сканирование после Stop/Pause. */
+    val passIntent: PassControlState
+        get() = control.state
 
     suspend fun stopScan(): EmptyResult<Error> = withContext(dispatchers.io) {
         control.requestStop()
         if (!passActive) finishStoppedPass()
-        state.progress = state.progress.copy(isScanning = false, canScanToday = true)
+        state.progress = state.progress.copy(isScanning = false, isPaused = false, canScanToday = true)
         EmptySuccessResult
     }
 
     suspend fun pauseScan(): EmptyResult<Error> = withContext(dispatchers.io) {
         control.requestPause()
         if (!passActive) cache.pausePass()
-        state.progress = state.progress.copy(isScanning = false, canScanToday = true)
+        state.progress = state.progress.copy(isScanning = false, isPaused = true, canScanToday = true)
         EmptySuccessResult
     }
 
@@ -271,7 +311,7 @@ internal class ScanRunner(
     suspend fun resumeScan(): EmptyResult<Error> = withContext(dispatchers.io) {
         control.resume()
         cache.resumePass()
-        state.progress = state.progress.copy(isScanning = true)
+        state.progress = state.progress.copy(isScanning = true, isPaused = false)
         EmptySuccessResult
     }
 
@@ -352,7 +392,6 @@ internal class ScanRunner(
     private enum class RefreshMode { None, Incremental, Full }
 
     private companion object {
-        const val PASS_STATUS_PAUSED = "paused"
         val RESUMABLE_STATUSES = setOf("manifest", "running", "paused", "stopped")
     }
 }

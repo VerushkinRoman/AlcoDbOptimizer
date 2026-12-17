@@ -91,13 +91,13 @@ sealed interface ScanScreenEvent {
     data object OnSessionMessagesDismiss : ScanScreenEvent
     data object OnRemoteCopyClick : ScanScreenEvent
     data object OnRemoteCopyDismiss : ScanScreenEvent
-    data class OnRemoteCopyQueryChanged(val query: String) : ScanScreenEvent
-    data object OnRemoteCopySearch : ScanScreenEvent
-    data class OnRemoteCopySourceCollectionSelected(val collection: String) : ScanScreenEvent
-    data class OnRemoteCopySourceDocumentSelected(val document: String) : ScanScreenEvent
-    data class OnRemoteCopyTargetCollectionSelected(val collection: String) : ScanScreenEvent
-    data class OnRemoteCopyTargetDocumentSelected(val document: String) : ScanScreenEvent
-    data object OnRemoteCopyConfirmClick : ScanScreenEvent
+    data class OnRemoteCopyEmailChanged(val email: String) : ScanScreenEvent
+    data class OnRemoteCopySourceCollectionChanged(val collection: String) : ScanScreenEvent
+    data object OnRemoteCopySubmit : ScanScreenEvent
     data object OnRemoteCopyConfirm : ScanScreenEvent
     data object OnRemoteCopyConfirmDismiss : ScanScreenEvent
+    data object OnUidLookupClick : ScanScreenEvent
+    data object OnUidLookupDismiss : ScanScreenEvent
+    data class OnUidLookupEmailChanged(val email: String) : ScanScreenEvent
+    data object OnUidLookupSubmit : ScanScreenEvent
 }

@@ -32,6 +32,7 @@ kodein = "7.33.0"
 ktor = "3.6.2"
 firebase-admin = "9.12.0"
 slf4j = "2.0.20"
+grpc = "1.86.0"
 detekt = "2.0.0-alpha.8"
 sqldelight = "2.4.1"
 
@@ -68,6 +69,8 @@ ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx
 firebase-admin = { module = "com.google.firebase:firebase-admin", version.ref = "firebase-admin" }
 
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+grpc-netty-shaded = { module = "io.grpc:grpc-netty-shaded", version.ref = "grpc" }
+grpc-okhttp = { module = "io.grpc:grpc-okhttp", version.ref = "grpc" }
 
 # SQLDelight
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }

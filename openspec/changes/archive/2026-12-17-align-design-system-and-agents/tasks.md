@@ -1,0 +1,8 @@
+- [x] 1.1 Перенести дизайн-токены и базовые компоненты (`Color.kt`, `Theme.kt`, `base_components/*`, `AppTopBar`, `AppSectionTitle`).
+- [x] 1.2 Переписать экраны и диалоги `feature_scan/compose/*` под общие компоненты и токены темы.
+- [x] 1.3 Добавить строки `remote_copy_source`, `remote_copy_target`, `remote_copy_confirm_message` в оба локаля.
+- [x] 2.1 Исправить запуск Android-приложения: добавить `android:name="com.alcodb.optimizer.app.App"` в `AndroidManifest.xml`.
+- [x] 3.1 Обновить `AGENTS.MD`: правила отступов через `MaterialTheme.spacing`.
+- [x] 3.2 Обновить `AGENTS.MD`: уточнения по декоративным состояниям, ошибкам в окнах, общим компонентам и токенам темы.
+- [x] 3.3 Обновить `AGENTS.MD`: проверки перед PR и baseline.
+- [x] 4.1 Проверить сборку: `./gradlew :composeApp:compileKotlinJvm`, `./gradlew detekt`, `./gradlew :androidApp:assembleDebug`.

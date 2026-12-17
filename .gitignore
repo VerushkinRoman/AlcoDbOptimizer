@@ -31,3 +31,7 @@ keys.properties
 *.pem
 /composeApp/backups/
 /composeApp/data/
+
+# Local Firebase service account and Gradle log
+deps.log
+**/firebase-service-account.json

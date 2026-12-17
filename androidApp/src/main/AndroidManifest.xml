@@ -4,10 +4,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:name="com.alcodb.optimizer.app.App"
         android:allowBackup="true"
         android:label="AlcoDbOptimizer"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Theme.App">
         <activity
             android:name="com.alcodb.optimizer.app.AppActivity"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"

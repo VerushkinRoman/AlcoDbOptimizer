@@ -23,6 +23,9 @@ class RemoteDocumentCopyCoordinator(
     suspend fun listDocuments(collection: String): Result<List<String>, Error> =
         firestore.listDocumentsByPath(collection)
 
+    suspend fun getDocument(collection: String, document: String): Result<Map<String, Any>?, Error> =
+        firestore.getDocument(collection, document)
+
     suspend fun copy(
         sourceCollection: String,
         sourceDocument: String,

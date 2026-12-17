@@ -106,11 +106,18 @@ internal class ScanRepositoryImpl(
         while (true) {
             val progress = cacheRepository.progress().getOrNull()
             val maxReads = progress?.maxReads?.takeIf { it > 0 } ?: 1000
+            val intent = runner.passIntent
+            val stopping = intent == PassControlState.StopRequested
+            val pausing = intent == PassControlState.PauseRequested
+            val runningInCache = progress?.state == CachePassState.Manifest ||
+                progress?.state == CachePassState.Running
+            // Проход активен только в текущем процессе: после перезапуска приложения
+            // статус running/manifest в кэше не означает, что сканирование идёт.
+            val active = runner.isPassActive
             emit(
                 ScanProgressState(
-                    isScanning = progress?.state == CachePassState.Manifest ||
-                        progress?.state == CachePassState.Running,
-                    isPaused = progress?.state == CachePassState.Paused,
+                    isScanning = runningInCache && !stopping && !pausing && active,
+                    isPaused = !stopping && (progress?.state == CachePassState.Paused || pausing),
                     isManifestPhase = progress?.isManifestPhase == true,
                     objectsFound = progress?.objectsFound ?: 0,
                     collectionsTotal = progress?.documentsTotal ?: 0,
@@ -166,6 +173,17 @@ internal class ScanRepositoryImpl(
     override suspend fun resetCounter(): EmptyResult<Error> = runner.resetCounter()
 
     override suspend fun resetAll(): EmptyResult<Error> = runner.resetAll()
+
+    override suspend fun findUidByEmail(email: String): Result<String?, Error> {
+        val normalized = email.trim().lowercase()
+        if (normalized.isBlank()) return Result.Success(null)
+        return when (val users = cacheRepository.logicalUsers()) {
+            is Result.Error -> users
+            is Result.Success -> Result.Success(
+                users.data.firstOrNull { it.email == normalized || it.id == normalized }?.uid,
+            )
+        }
+    }
 
     override suspend fun getBackupEntries(): Result<List<BackupEntry>, Error> =
         backups.getBackupEntries()

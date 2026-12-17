@@ -1,13 +1,52 @@
 package com.alcodb.optimizer.feature_scan.compose.components
 
 import alcodboptimizer.composeapp.generated.resources.Res
-import alcodboptimizer.composeapp.generated.resources.*
+import alcodboptimizer.composeapp.generated.resources.cancel
+import alcodboptimizer.composeapp.generated.resources.lost_search_add_date
+import alcodboptimizer.composeapp.generated.resources.lost_search_any
+import alcodboptimizer.composeapp.generated.resources.lost_search_approx
+import alcodboptimizer.composeapp.generated.resources.lost_search_close
+import alcodboptimizer.composeapp.generated.resources.lost_search_collection_filter
+import alcodboptimizer.composeapp.generated.resources.lost_search_collection_filter_hint
+import alcodboptimizer.composeapp.generated.resources.lost_search_counts
+import alcodboptimizer.composeapp.generated.resources.lost_search_days
+import alcodboptimizer.composeapp.generated.resources.lost_search_days_tolerance
+import alcodboptimizer.composeapp.generated.resources.lost_search_end
+import alcodboptimizer.composeapp.generated.resources.lost_search_exact
+import alcodboptimizer.composeapp.generated.resources.lost_search_found
+import alcodboptimizer.composeapp.generated.resources.lost_search_half
+import alcodboptimizer.composeapp.generated.resources.lost_search_limit
+import alcodboptimizer.composeapp.generated.resources.lost_search_many
+import alcodboptimizer.composeapp.generated.resources.lost_search_months
+import alcodboptimizer.composeapp.generated.resources.lost_search_months_description
+import alcodboptimizer.composeapp.generated.resources.lost_search_months_hint
+import alcodboptimizer.composeapp.generated.resources.lost_search_months_title
+import alcodboptimizer.composeapp.generated.resources.lost_search_no_results
+import alcodboptimizer.composeapp.generated.resources.lost_search_ok
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_max_days
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_min_days
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_min_streak
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_pick
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_result
+import alcodboptimizer.composeapp.generated.resources.lost_search_peak_title
+import alcodboptimizer.composeapp.generated.resources.lost_search_pick_date
+import alcodboptimizer.composeapp.generated.resources.lost_search_progress
+import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_from
+import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_max
+import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_title
+import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_to
+import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_toggle
+import alcodboptimizer.composeapp.generated.resources.lost_search_range
+import alcodboptimizer.composeapp.generated.resources.lost_search_remove_date
+import alcodboptimizer.composeapp.generated.resources.lost_search_run
+import alcodboptimizer.composeapp.generated.resources.lost_search_running
+import alcodboptimizer.composeapp.generated.resources.lost_search_start
+import alcodboptimizer.composeapp.generated.resources.lost_search_title
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -15,23 +54,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
@@ -40,6 +66,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.alcodb.optimizer.common.compose.base_components.AppCard
+import com.alcodb.optimizer.common.compose.base_components.AppDialog
+import com.alcodb.optimizer.common.compose.base_components.AppFilterChip
+import com.alcodb.optimizer.common.compose.base_components.AppIconButton
+import com.alcodb.optimizer.common.compose.base_components.AppLoadingRow
+import com.alcodb.optimizer.common.compose.base_components.AppOutlinedButton
+import com.alcodb.optimizer.common.compose.base_components.AppTextField
+import com.alcodb.optimizer.common.compose.components.AppSectionTitle
+import com.alcodb.optimizer.common.compose.theme.WideDialogMaxWidth
+import com.alcodb.optimizer.common.compose.theme.spacing
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDay
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDrinkType
 import com.alcodb.optimizer.feature_scan.domain.models.FoundCollection
@@ -56,184 +92,148 @@ import kotlin.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LostDataSearchDialog(
+internal fun LostDataSearchDialog(
     state: ScanScreenState,
     onEvent: (ScanScreenEvent) -> Unit,
 ) {
-    AlertDialog(
+    val spacing = MaterialTheme.spacing
+    AppDialog(
+        title = stringResource(Res.string.lost_search_title),
         onDismissRequest = { onEvent(ScanScreenEvent.OnLostSearchDismiss) },
-        title = { Text(stringResource(Res.string.lost_search_title)) },
-        text = {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+        maxWidth = WideDialogMaxWidth,
+        confirmText = stringResource(Res.string.lost_search_run),
+        cancelText = stringResource(Res.string.lost_search_close),
+        onConfirm = { onEvent(ScanScreenEvent.OnLostSearchRun) },
+        onCancel = { onEvent(ScanScreenEvent.OnLostSearchDismiss) },
+        confirmEnabled = !state.isLostSearchRunning && state.canRunLostSearch(),
+        bodyPadding = PaddingValues(0.dp),
+    ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 520.dp),
+            contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            item {
+                AppTextField(
+                    value = state.lostSearchCollectionFilter,
+                    onValueChange = {
+                        onEvent(ScanScreenEvent.OnLostSearchCollectionFilterChanged(it))
+                    },
+                    label = stringResource(Res.string.lost_search_collection_filter),
+                    placeholder = stringResource(Res.string.lost_search_collection_filter_hint),
+                    singleLine = true,
+                )
+            }
+            item {
+                BoundarySection(
+                    label = stringResource(Res.string.lost_search_start),
+                    date = state.lostSearchStartDate,
+                    exact = state.lostSearchStartExact,
+                    months = state.lostSearchStartMonths,
+                    onPick = {
+                        onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.Start))
+                    },
+                    onExactChanged = {
+                        onEvent(ScanScreenEvent.OnLostSearchStartExactChanged(it))
+                    },
+                    onMonthsClick = {
+                        onEvent(ScanScreenEvent.OnLostSearchMonthsDialogOpen(forStart = true))
+                    },
+                )
+            }
+            item {
+                BoundarySection(
+                    label = stringResource(Res.string.lost_search_end),
+                    date = state.lostSearchEndDate,
+                    exact = state.lostSearchEndExact,
+                    months = state.lostSearchEndMonths,
+                    onPick = {
+                        onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.End))
+                    },
+                    onExactChanged = {
+                        onEvent(ScanScreenEvent.OnLostSearchEndExactChanged(it))
+                    },
+                    onMonthsClick = {
+                        onEvent(ScanScreenEvent.OnLostSearchMonthsDialogOpen(forStart = false))
+                    },
+                )
+            }
+            item { PeakMonthSection(state = state, onEvent = onEvent) }
+            item { LowActivitySection(state = state, onEvent = onEvent) }
+            item { AppSectionTitle(text = stringResource(Res.string.lost_search_days)) }
+            items(state.lostSearchExpectedDays, key = { it.date.toString() }) { day ->
+                ExpectedDayRow(
+                    day = day,
+                    onRemove = { onEvent(ScanScreenEvent.OnLostSearchRemoveDay(day.date)) },
+                    onExactChanged = {
+                        onEvent(ScanScreenEvent.OnLostSearchDayExactChanged(day.date, it))
+                    },
+                    onToleranceChanged = {
+                        onEvent(ScanScreenEvent.OnLostSearchDayToleranceChanged(day.date, it))
+                    },
+                    onDrinkTypeChanged = {
+                        onEvent(ScanScreenEvent.OnLostSearchDayDrinkTypeChanged(day.date, it))
+                    },
+                )
+            }
+            item {
+                AppOutlinedButton(
+                    text = stringResource(Res.string.lost_search_add_date),
+                    onClick = {
+                        onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.New))
+                    },
+                )
+            }
+            if (state.isLostSearchRunning) {
+                item { AppLoadingRow(text = stringResource(Res.string.lost_search_running)) }
+            }
+            if (state.lostSearchHasRun) {
                 item {
-                    OutlinedTextField(
-                        value = state.lostSearchCollectionFilter,
-                        onValueChange = {
-                            onEvent(ScanScreenEvent.OnLostSearchCollectionFilterChanged(it))
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        label = { Text(stringResource(Res.string.lost_search_collection_filter)) },
-                        placeholder = {
-                            Text(stringResource(Res.string.lost_search_collection_filter_hint))
-                        },
-                    )
-                }
-
-                item {
-                    BoundarySection(
-                        label = stringResource(Res.string.lost_search_start),
-                        date = state.lostSearchStartDate,
-                        exact = state.lostSearchStartExact,
-                        months = state.lostSearchStartMonths,
-                        onPick = {
-                            onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.Start))
-                        },
-                        onExactChanged = {
-                            onEvent(ScanScreenEvent.OnLostSearchStartExactChanged(it))
-                        },
-                        onMonthsClick = {
-                            onEvent(ScanScreenEvent.OnLostSearchMonthsDialogOpen(forStart = true))
-                        },
-                    )
-                }
-
-                item {
-                    BoundarySection(
-                        label = stringResource(Res.string.lost_search_end),
-                        date = state.lostSearchEndDate,
-                        exact = state.lostSearchEndExact,
-                        months = state.lostSearchEndMonths,
-                        onPick = {
-                            onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.End))
-                        },
-                        onExactChanged = {
-                            onEvent(ScanScreenEvent.OnLostSearchEndExactChanged(it))
-                        },
-                        onMonthsClick = {
-                            onEvent(ScanScreenEvent.OnLostSearchMonthsDialogOpen(forStart = false))
-                        },
-                    )
-                }
-
-                item { PeakMonthSection(state = state, onEvent = onEvent) }
-
-                item { LowActivitySection(state = state, onEvent = onEvent) }
-
-                item {
-                    Text(
-                        text = stringResource(Res.string.lost_search_days),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                items(state.lostSearchExpectedDays, key = { it.date.toString() }) { day ->
-                    ExpectedDayRow(
-                        day = day,
-                        onRemove = { onEvent(ScanScreenEvent.OnLostSearchRemoveDay(day.date)) },
-                        onExactChanged = {
-                            onEvent(ScanScreenEvent.OnLostSearchDayExactChanged(day.date, it))
-                        },
-                        onToleranceChanged = {
-                            onEvent(ScanScreenEvent.OnLostSearchDayToleranceChanged(day.date, it))
-                        },
-                        onDrinkTypeChanged = {
-                            onEvent(ScanScreenEvent.OnLostSearchDayDrinkTypeChanged(day.date, it))
-                        },
-                    )
-                }
-
-                item {
-                    OutlinedButton(
-                        onClick = {
-                            onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.New))
-                        },
-                    ) {
-                        Icon(imageVector = Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(Res.string.lost_search_add_date))
-                    }
-                }
-
-                if (state.isLostSearchRunning) {
-                    item {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp).width(20.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(Res.string.lost_search_running))
-                        }
-                    }
-                }
-
-                if (state.lostSearchHasRun) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        Text(
+                            text = stringResource(
+                                Res.string.lost_search_found,
+                                state.lostSearchResults.size,
+                            ),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(
+                                Res.string.lost_search_progress,
+                                state.lostSearchChecked,
+                                state.lostSearchTotal,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (state.lostSearchStoppedByLimit) {
                             Text(
-                                text = stringResource(
-                                    Res.string.lost_search_found,
-                                    state.lostSearchResults.size,
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                text = stringResource(
-                                    Res.string.lost_search_progress,
-                                    state.lostSearchChecked,
-                                    state.lostSearchTotal,
-                                ),
+                                text = stringResource(Res.string.lost_search_limit),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.error,
                             )
-                            if (state.lostSearchStoppedByLimit) {
-                                Text(
-                                    text = stringResource(Res.string.lost_search_limit),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                    }
-
-                    if (state.lostSearchResults.isEmpty()) {
-                        item {
-                            Text(
-                                text = stringResource(Res.string.lost_search_no_results),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    } else {
-                        items(state.lostSearchResults, key = { it.id }) { collection ->
-                            FoundCollectionCard(collection)
                         }
                     }
                 }
+                if (state.lostSearchResults.isEmpty()) {
+                    item {
+                        Text(
+                            text = stringResource(Res.string.lost_search_no_results),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(state.lostSearchResults, key = { it.id }) { collection ->
+                        FoundCollectionCard(collection)
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onEvent(ScanScreenEvent.OnLostSearchRun) },
-                enabled = !state.isLostSearchRunning && state.canRunLostSearch(),
-            ) {
-                Text(stringResource(Res.string.lost_search_run))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnLostSearchDismiss) }) {
-                Text(stringResource(Res.string.lost_search_close))
-            }
-        },
-    )
+        }
+    }
 
     if (state.isLostSearchMonthsDialogVisible) {
         MonthsDialog(state = state, onEvent = onEvent)
@@ -250,48 +250,42 @@ fun LostDataSearchDialog(
         }
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
 
-        DatePickerDialog(
+        AppDialog(
+            title = stringResource(Res.string.lost_search_pick_date),
             onDismissRequest = { onEvent(ScanScreenEvent.OnLostSearchDatePickerDismiss) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        pickerState.selectedDateMillis?.let { millis ->
-                            val date = Instant.fromEpochMilliseconds(millis)
-                                .toLocalDateTime(TimeZone.UTC)
-                                .date
-                            when (target) {
-                                LostSearchDateTarget.Start -> onEvent(
-                                    ScanScreenEvent.OnLostSearchStartDateChanged(date),
-                                )
-                                LostSearchDateTarget.End -> onEvent(
-                                    ScanScreenEvent.OnLostSearchEndDateChanged(date),
-                                )
-                                LostSearchDateTarget.New -> onEvent(
-                                    ScanScreenEvent.OnLostSearchAddDay(date),
-                                )
-                                LostSearchDateTarget.PeakMonth -> onEvent(
-                                    ScanScreenEvent.OnLostSearchPeakMonthChanged(date),
-                                )
-                                LostSearchDateTarget.QuietFrom -> onEvent(
-                                    ScanScreenEvent.OnLostSearchQuietFromChanged(date),
-                                )
-                                LostSearchDateTarget.QuietTo -> onEvent(
-                                    ScanScreenEvent.OnLostSearchQuietToChanged(date),
-                                )
-                            }
-                        }
-                        onEvent(ScanScreenEvent.OnLostSearchDatePickerDismiss)
-                    },
-                    enabled = pickerState.selectedDateMillis != null,
-                ) {
-                    Text(stringResource(Res.string.lost_search_ok))
+            maxWidth = WideDialogMaxWidth,
+            confirmText = stringResource(Res.string.lost_search_ok),
+            cancelText = stringResource(Res.string.cancel),
+            onConfirm = {
+                pickerState.selectedDateMillis?.let { millis ->
+                    val date = Instant.fromEpochMilliseconds(millis)
+                        .toLocalDateTime(TimeZone.UTC)
+                        .date
+                    when (target) {
+                        LostSearchDateTarget.Start -> onEvent(
+                            ScanScreenEvent.OnLostSearchStartDateChanged(date),
+                        )
+                        LostSearchDateTarget.End -> onEvent(
+                            ScanScreenEvent.OnLostSearchEndDateChanged(date),
+                        )
+                        LostSearchDateTarget.New -> onEvent(
+                            ScanScreenEvent.OnLostSearchAddDay(date),
+                        )
+                        LostSearchDateTarget.PeakMonth -> onEvent(
+                            ScanScreenEvent.OnLostSearchPeakMonthChanged(date),
+                        )
+                        LostSearchDateTarget.QuietFrom -> onEvent(
+                            ScanScreenEvent.OnLostSearchQuietFromChanged(date),
+                        )
+                        LostSearchDateTarget.QuietTo -> onEvent(
+                            ScanScreenEvent.OnLostSearchQuietToChanged(date),
+                        )
+                    }
                 }
+                onEvent(ScanScreenEvent.OnLostSearchDatePickerDismiss)
             },
-            dismissButton = {
-                OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnLostSearchDatePickerDismiss) }) {
-                    Text(stringResource(Res.string.cancel))
-                }
-            },
+            onCancel = { onEvent(ScanScreenEvent.OnLostSearchDatePickerDismiss) },
+            confirmEnabled = pickerState.selectedDateMillis != null,
         ) {
             DatePicker(state = pickerState)
         }
@@ -308,30 +302,30 @@ private fun BoundarySection(
     onExactChanged: (Boolean) -> Unit,
     onMonthsClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
+    val spacing = MaterialTheme.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        AppSectionTitle(text = label)
+        AppOutlinedButton(
+            text = date?.let(::formatDate) ?: stringResource(Res.string.lost_search_pick_date),
+            onClick = onPick,
+            modifier = Modifier.fillMaxWidth(),
         )
-        OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
-            Text(date?.let(::formatDate) ?: stringResource(Res.string.lost_search_pick_date))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            LostSearchChip(
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            AppFilterChip(
                 selected = exact,
                 onClick = { onExactChanged(true) },
                 label = stringResource(Res.string.lost_search_exact),
             )
-            LostSearchChip(
+            AppFilterChip(
                 selected = !exact,
                 onClick = { onExactChanged(false) },
                 label = stringResource(Res.string.lost_search_approx),
             )
             if (!exact) {
-                OutlinedButton(onClick = onMonthsClick) {
-                    Text(stringResource(Res.string.lost_search_months, months))
-                }
+                AppOutlinedButton(
+                    text = stringResource(Res.string.lost_search_months, months),
+                    onClick = onMonthsClick,
+                )
             }
         }
     }
@@ -342,24 +336,18 @@ private fun PeakMonthSection(
     state: ScanScreenState,
     onEvent: (ScanScreenEvent) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = stringResource(Res.string.lost_search_peak_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        OutlinedButton(
+    val spacing = MaterialTheme.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        AppSectionTitle(text = stringResource(Res.string.lost_search_peak_title))
+        AppOutlinedButton(
+            text = state.lostSearchPeakMonth?.let(::formatMonth)
+                ?: stringResource(Res.string.lost_search_peak_pick),
             onClick = {
                 onEvent(ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.PeakMonth))
             },
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                state.lostSearchPeakMonth?.let(::formatMonth)
-                    ?: stringResource(Res.string.lost_search_peak_pick),
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
             NumberField(
                 label = stringResource(Res.string.lost_search_peak_min_days),
                 value = state.lostSearchPeakMinDays,
@@ -377,7 +365,6 @@ private fun PeakMonthSection(
             label = stringResource(Res.string.lost_search_peak_min_streak),
             value = state.lostSearchPeakMinConsecutive,
             onValueChange = { onEvent(ScanScreenEvent.OnLostSearchPeakMinConsecutiveChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -387,51 +374,41 @@ private fun LowActivitySection(
     state: ScanScreenState,
     onEvent: (ScanScreenEvent) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            text = stringResource(Res.string.lost_search_quiet_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        LostSearchChip(
+    val spacing = MaterialTheme.spacing
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+        AppSectionTitle(text = stringResource(Res.string.lost_search_quiet_title))
+        AppFilterChip(
             selected = state.lostSearchQuietEnabled,
             onClick = { onEvent(ScanScreenEvent.OnLostSearchQuietToggle(!state.lostSearchQuietEnabled)) },
             label = stringResource(Res.string.lost_search_quiet_toggle),
         )
         if (state.lostSearchQuietEnabled) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                AppOutlinedButton(
+                    text = state.lostSearchQuietFrom?.let(::formatMonth)
+                        ?: stringResource(Res.string.lost_search_quiet_from),
                     onClick = {
                         onEvent(
                             ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.QuietFrom),
                         )
                     },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        state.lostSearchQuietFrom?.let(::formatMonth)
-                            ?: stringResource(Res.string.lost_search_quiet_from),
-                    )
-                }
-                OutlinedButton(
+                )
+                AppOutlinedButton(
+                    text = state.lostSearchQuietTo?.let(::formatMonth)
+                        ?: stringResource(Res.string.lost_search_quiet_to),
                     onClick = {
                         onEvent(
                             ScanScreenEvent.OnLostSearchDatePickerOpen(LostSearchDateTarget.QuietTo),
                         )
                     },
                     modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        state.lostSearchQuietTo?.let(::formatMonth)
-                            ?: stringResource(Res.string.lost_search_quiet_to),
-                    )
-                }
+                )
             }
             NumberField(
                 label = stringResource(Res.string.lost_search_quiet_max),
                 value = state.lostSearchQuietMaxPerMonth,
                 onValueChange = { onEvent(ScanScreenEvent.OnLostSearchQuietMaxChanged(it)) },
-                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -444,15 +421,14 @@ private fun NumberField(
     onValueChange: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    OutlinedTextField(
+    AppTextField(
         value = if (value == 0) "" else value.toString(),
         onValueChange = { input ->
             onValueChange(input.filter { it.isDigit() }.take(2).toIntOrNull() ?: 0)
         },
+        label = label,
         modifier = modifier,
-        singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        label = { Text(label) },
         textStyle = MaterialTheme.typography.bodySmall,
     )
 }
@@ -465,17 +441,13 @@ private fun ExpectedDayRow(
     onToleranceChanged: (Int) -> Unit,
     onDrinkTypeChanged: (ExpectedDrinkType) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-        ),
-    ) {
+    val spacing = MaterialTheme.spacing
+    AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -484,52 +456,54 @@ private fun ExpectedDayRow(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onRemove) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = stringResource(Res.string.lost_search_remove_date),
-                    )
-                }
+                AppIconButton(
+                    imageVector = Icons.Default.Delete,
+                    onClick = onRemove,
+                    contentDescription = stringResource(Res.string.lost_search_remove_date),
+                )
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LostSearchChip(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppFilterChip(
                     selected = day.exact,
                     onClick = { onExactChanged(true) },
                     label = stringResource(Res.string.lost_search_exact),
                 )
-                LostSearchChip(
+                AppFilterChip(
                     selected = !day.exact,
                     onClick = { onExactChanged(false) },
                     label = stringResource(Res.string.lost_search_approx),
                 )
                 if (!day.exact) {
-                    OutlinedTextField(
+                    AppTextField(
                         value = day.dayTolerance.toString(),
                         onValueChange = { value ->
                             value.filter { it.isDigit() }.toIntOrNull()?.let(onToleranceChanged)
                         },
-                        modifier = Modifier.width(110.dp),
-                        singleLine = true,
+                        label = stringResource(Res.string.lost_search_days_tolerance),
+                        modifier = Modifier.width(130.dp),
+                        fillWidth = false,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        label = { Text(stringResource(Res.string.lost_search_days_tolerance)) },
                         textStyle = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                LostSearchChip(
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
+                AppFilterChip(
                     selected = day.drinkType == ExpectedDrinkType.Any,
                     onClick = { onDrinkTypeChanged(ExpectedDrinkType.Any) },
                     label = stringResource(Res.string.lost_search_any),
                 )
-                LostSearchChip(
+                AppFilterChip(
                     selected = day.drinkType == ExpectedDrinkType.Full,
                     onClick = { onDrinkTypeChanged(ExpectedDrinkType.Full) },
                     label = stringResource(Res.string.lost_search_many),
                 )
-                LostSearchChip(
+                AppFilterChip(
                     selected = day.drinkType == ExpectedDrinkType.Half,
                     onClick = { onDrinkTypeChanged(ExpectedDrinkType.Half) },
                     label = stringResource(Res.string.lost_search_half),
@@ -540,30 +514,15 @@ private fun ExpectedDayRow(
 }
 
 @Composable
-private fun LostSearchChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) },
-        modifier = modifier,
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-        ),
-    )
-}
-
-@Composable
 private fun FoundCollectionCard(collection: FoundCollection) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.fillMaxWidth().padding(8.dp)) {
+    val spacing = MaterialTheme.spacing
+    AppCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
             Text(
                 text = collection.id,
                 style = MaterialTheme.typography.bodySmall,
@@ -606,34 +565,29 @@ private fun MonthsDialog(
     state: ScanScreenState,
     onEvent: (ScanScreenEvent) -> Unit,
 ) {
-    AlertDialog(
+    val spacing = MaterialTheme.spacing
+    AppDialog(
+        title = stringResource(Res.string.lost_search_months_title),
         onDismissRequest = { onEvent(ScanScreenEvent.OnLostSearchMonthsDismiss) },
-        title = { Text(stringResource(Res.string.lost_search_months_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(Res.string.lost_search_months_description))
-                OutlinedTextField(
-                    value = state.lostSearchMonthsInput,
-                    onValueChange = {
-                        onEvent(ScanScreenEvent.OnLostSearchMonthsInputChanged(it))
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text(stringResource(Res.string.lost_search_months_hint)) },
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = { onEvent(ScanScreenEvent.OnLostSearchMonthsConfirm) }) {
-                Text(stringResource(Res.string.lost_search_ok))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = { onEvent(ScanScreenEvent.OnLostSearchMonthsDismiss) }) {
-                Text(stringResource(Res.string.cancel))
-            }
-        },
-    )
+        confirmText = stringResource(Res.string.lost_search_ok),
+        cancelText = stringResource(Res.string.cancel),
+        onConfirm = { onEvent(ScanScreenEvent.OnLostSearchMonthsConfirm) },
+        onCancel = { onEvent(ScanScreenEvent.OnLostSearchMonthsDismiss) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            Text(
+                text = stringResource(Res.string.lost_search_months_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            AppTextField(
+                value = state.lostSearchMonthsInput,
+                onValueChange = { onEvent(ScanScreenEvent.OnLostSearchMonthsInputChanged(it)) },
+                label = stringResource(Res.string.lost_search_months_hint),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+        }
+    }
 }
 
 private fun formatDate(date: LocalDate): String =

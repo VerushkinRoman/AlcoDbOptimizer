@@ -10,4 +10,5 @@ interface ScanRepository :
     BackupRepository,
     RegistryCleanupRepository,
     AuthCleanupRepository,
-    LostDataSearchRepository
+    LostDataSearchRepository,
+    UidLookupRepository

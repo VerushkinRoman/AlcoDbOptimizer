@@ -15,6 +15,8 @@ import com.google.cloud.firestore.SetOptions
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
+import io.grpc.ManagedChannelProvider
+import io.grpc.ManagedChannelRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileInputStream
@@ -31,6 +33,12 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         if (initialized) return EmptySuccessResult
 
         return try {
+            try {
+                val provider = Class.forName("io.grpc.okhttp.OkHttpChannelProvider")
+                    .getDeclaredConstructor().newInstance() as ManagedChannelProvider
+                ManagedChannelRegistry.getDefaultRegistry().register(provider)
+            } catch (_: Exception) {
+            }
             val serviceAccount = FileInputStream(firebaseConfigPath)
 
             val options = FirebaseOptions.builder()
@@ -51,7 +59,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             readCount.set(0)
             EmptySuccessResult
         } catch (e: Exception) {
-            println("[Firestore] Failed to initialize Firebase: ${e.message}")
+            println("[Firestore] Failed to initialize Firebase: ${e.stackTraceToString()}")
             Result.Error(DataError.InitializationError)
         }
     }
@@ -68,7 +76,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         withContext(Dispatchers.IO) {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
-                Result.Success(firestore.listCollections().map { it.id })
+                val collections = firestore.listCollections().map { it.id }
+                readCount.incrementAndGet()
+                Result.Success(collections)
             } catch (e: Exception) {
                 println("[Firestore] listCollections failed: ${e.message}")
                 Result.Error(mapReadError(e))
@@ -82,7 +92,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         withContext(Dispatchers.IO) {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
-                Result.Success(firestore.collection(collectionPath).listDocuments().map { it.id })
+                val documents = firestore.collection(collectionPath).listDocuments().map { it.id }
+                readCount.incrementAndGet()
+                Result.Success(documents)
             } catch (e: Exception) {
                 println("[Firestore] listDocuments('$collectionPath') failed: ${e.message}")
                 Result.Error(mapReadError(e))
@@ -93,7 +105,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         withContext(Dispatchers.IO) {
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
-                Result.Success(firestore.document(documentPath).listCollections().map { it.path })
+                val subcollections = firestore.document(documentPath).listCollections().map { it.path }
+                readCount.incrementAndGet()
+                Result.Success(subcollections)
             } catch (e: Exception) {
                 println("[Firestore] listSubcollections('$documentPath') failed: ${e.message}")
                 Result.Error(mapReadError(e))

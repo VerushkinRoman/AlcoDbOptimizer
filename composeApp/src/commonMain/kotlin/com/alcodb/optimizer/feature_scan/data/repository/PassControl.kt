@@ -11,6 +11,7 @@ internal enum class PassControlState {
 }
 
 internal class PassControl {
+    @Volatile
     var state: PassControlState = PassControlState.Running
         private set
 

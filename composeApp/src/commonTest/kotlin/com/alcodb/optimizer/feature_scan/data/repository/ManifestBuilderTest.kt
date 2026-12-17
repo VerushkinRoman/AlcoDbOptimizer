@@ -26,6 +26,29 @@ class ManifestBuilderTest {
     }
 
     @Test
+    fun manifestWalkCountsEveryRead() = runTest {
+        val cache = TestScanCache()
+        val reads = ScanReadCounter(initialReads = 0, maxReads = 100)
+
+        val outcome = builder(firestoreWithUser(), cache).walk(PassControl(), reads)
+
+        assertEquals(WalkOutcome.Complete, (outcome as Result.Success).data)
+        assertEquals(5, reads.readsUsed)
+    }
+
+    @Test
+    fun manifestWalkStopsAtReadLimit() = runTest {
+        val cache = TestScanCache()
+        val reads = ScanReadCounter(initialReads = 0, maxReads = 2)
+
+        val outcome = builder(firestoreWithUser(), cache).walk(PassControl(), reads)
+
+        assertEquals(WalkOutcome.LimitReached, (outcome as Result.Success).data)
+        assertEquals(2, reads.readsUsed)
+        assertEquals(emptyList(), cache.done.toList())
+    }
+
+    @Test
     fun subcollectionPathIsCanonical() = runTest {
         val cache = TestScanCache()
         val outcome = builder(firestoreWithUser(), cache).walk(PassControl())

@@ -29,6 +29,22 @@ class DocumentLoaderTest {
     }
 
     @Test
+    fun retriesDoNotExceedReadLimit() = runTest {
+        val cache = TestScanCache().apply {
+            pending += ManifestObject("doc", null, "doc", "document", 3)
+        }
+        val firestore = TestFirestore().apply {
+            failReads = 100
+            readError = DataError.ReadError
+        }
+
+        val result = DocumentLoader(firestore, cache, TestDispatchers()).load(0, 2, PassControl())
+
+        assertEquals(LoadStop.LimitReached, result.stop)
+        assertEquals(2, result.readsUsed)
+    }
+
+    @Test
     fun fiveConsecutiveFailuresStopTheLoader() = runTest {
         val cache = TestScanCache().apply {
             repeat(5) { pending += ManifestObject("doc$it", null, "doc$it", "document", 3) }

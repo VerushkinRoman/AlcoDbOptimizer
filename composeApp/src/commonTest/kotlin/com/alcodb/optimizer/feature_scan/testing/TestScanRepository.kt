@@ -103,4 +103,7 @@ internal class TestScanRepository : ScanRepository {
             stoppedByLimit = false,
         ),
     )
+
+    override suspend fun findUidByEmail(email: String): Result<String?, Error> =
+        Result.Success(null)
 }

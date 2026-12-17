@@ -101,6 +101,9 @@ private fun KotlinMultiplatformExtension.configureDependencies() {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.sqldelight.android.driver)
+            implementation(libs.grpc.netty.shaded)
+            implementation(libs.grpc.okhttp)
+            implementation(libs.slf4j.simple)
         }
 
         jvmMain.dependencies {

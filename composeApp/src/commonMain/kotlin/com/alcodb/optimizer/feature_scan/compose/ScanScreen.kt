@@ -28,7 +28,6 @@ import alcodboptimizer.composeapp.generated.resources.error_no_data
 import alcodboptimizer.composeapp.generated.resources.error_daily_limit_plain
 import alcodboptimizer.composeapp.generated.resources.delete_failed_export_error
 import alcodboptimizer.composeapp.generated.resources.firebase_init_failed
-import alcodboptimizer.composeapp.generated.resources.firebase_initialized
 import alcodboptimizer.composeapp.generated.resources.restore_complete
 import alcodboptimizer.composeapp.generated.resources.scan_complete
 import alcodboptimizer.composeapp.generated.resources.scan_stopped
@@ -52,8 +51,7 @@ import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteAllConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteFailedDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteSingleConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.LostSearchDialog
-import com.alcodb.optimizer.feature_scan.compose.dialogs.RestoreDialog
-import com.alcodb.optimizer.feature_scan.compose.dialogs.SessionMessagesDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.UidLookupDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.UserDetailDialog
 import com.alcodb.optimizer.common.domain.utils.DataError
 import com.alcodb.optimizer.common.domain.utils.Error
@@ -124,7 +122,6 @@ fun ScanScreen(
                     getString(Res.string.all_deleted, currentAction.deleted)
                 }
                 is ScanScreenAction.ShowUserDeleted -> getString(Res.string.user_deleted, currentAction.userId)
-                ScanScreenAction.FirebaseInitialized -> getString(Res.string.firebase_initialized)
                 ScanScreenAction.FirebaseInitFailed -> getString(Res.string.firebase_init_failed)
                 ScanScreenAction.FirebaseNotInitialized ->
                     getString(Res.string.error_firebase_not_initialized)
@@ -148,16 +145,15 @@ fun ScanScreen(
     DeleteFailedDialog(state = state, onEvent = onEvent)
     DeleteSingleConfirmDialog(state = state, onEvent = onEvent)
     UserDetailDialog(state = state, onEvent = onEvent)
-    RestoreDialog(state = state, onEvent = onEvent)
     ActualizeDialog(state = state, onEvent = onEvent)
     LostSearchDialog(state = state, onEvent = onEvent)
+    UidLookupDialog(state = state, onEvent = onEvent)
     AuthOrphanDialog(state = state, onEvent = onEvent)
     CacheResetDialog(state = state, onEvent = onEvent)
     ActualizeRemoveAllConfirmDialog(state = state, onEvent = onEvent)
     AuthCheckDeleteAllConfirmDialog(state = state, onEvent = onEvent)
     FullRefreshDialog(state = state, onEvent = onEvent)
     RemoteCopyDialog(state = state, onEvent = onEvent)
-    SessionMessagesDialog(state = state, onEvent = onEvent)
 
     ScanScreenContent(
         state = state,

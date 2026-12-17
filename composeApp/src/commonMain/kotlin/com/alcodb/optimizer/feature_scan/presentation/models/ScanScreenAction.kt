@@ -16,7 +16,6 @@ sealed interface ScanScreenAction {
         val failed: Int,
     ) : ScanScreenAction
     data class ShowUserDeleted(val userId: String) : ScanScreenAction
-    data object FirebaseInitialized : ScanScreenAction
     data object FirebaseInitFailed : ScanScreenAction
     data object FirebaseNotInitialized : ScanScreenAction
     data object UnknownError : ScanScreenAction

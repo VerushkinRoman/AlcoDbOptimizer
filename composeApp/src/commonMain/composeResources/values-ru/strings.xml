@@ -43,7 +43,6 @@
     <string name="all_deleted">Удалено неактивных пользователей: %1$d.</string>
     <string name="delete_partial">Удалено %1$d из %2$d неактивных пользователей. Ошибок: %3$d.</string>
     <string name="user_deleted">Пользователь %1$s удалён.</string>
-    <string name="firebase_initialized">Firebase успешно инициализирован.</string>
     <string name="firebase_init_failed">Ошибка инициализации Firebase.</string>
     <string name="error_firebase_not_initialized">Firebase не инициализирован</string>
     <string name="error_unknown">Неизвестная ошибка</string>
@@ -81,7 +80,7 @@
     <string name="deleting_progress">Удалено: %1$d / %2$d</string>
     <string name="restore">Восстановить</string>
     <string name="restore_title">Восстановление из бэкапа</string>
-    <string name="restore_filter_hint">Фильтр по id пользователя...</string>
+    <string name="restore_filter_hint">Фильтр по id или email...</string>
     <string name="restore_select_user">Выберите пользователя для восстановления</string>
     <string name="restore_confirm">Восстановить</string>
     <string name="restore_complete">Пользователь %1$s восстановлен.</string>
@@ -188,4 +187,25 @@
     <string name="actualize_remove_all_confirm_message">Все потерянные пользователи реестра будут удалены.</string>
     <string name="auth_check_remove_all_confirm_title">Удалить всех потерянных auth-пользователей?</string>
     <string name="auth_check_remove_all_confirm_message">Все перечисленные auth-пользователи будут удалены.</string>
+    <string name="remote_copy_source">Источник</string>
+    <string name="remote_copy_target">Цель</string>
+    <string name="remote_copy_email">Почта</string>
+    <string name="remote_copy_source_collection">Исходная коллекция (старая)</string>
+    <string name="remote_copy_submit">Копировать по почте</string>
+    <string name="remote_copy_target_summary">В цели уже %1$d записей. Ранняя: %2$s. Поздняя: %3$s. Перезаписать?</string>
+    <string name="uid_lookup_button">Найти uid по email</string>
+    <string name="uid_lookup_title">Поиск uid по email</string>
+    <string name="uid_lookup_email_label">Email</string>
+    <string name="uid_lookup_search">Найти</string>
+    <string name="uid_lookup_result">Uid: %1$s</string>
+    <string name="uid_lookup_not_found">Uid не найден в кэше</string>
+    <string name="tab_scan">Сканирование</string>
+    <string name="tab_restore">Действия</string>
+    <string name="card_scan_title">Сканирование</string>
+    <string name="card_cache_title">Кэш</string>
+    <string name="card_deletion_title">Удаление</string>
+    <string name="card_remote_title">Удалённые данные</string>
+    <string name="card_search_title">Поиск</string>
+    <string name="card_limit_title">Лимит чтений</string>
+    <string name="card_progress_title">Прогресс сканирования</string>
 </resources>

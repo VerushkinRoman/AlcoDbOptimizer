@@ -45,21 +45,30 @@ internal class DocumentLoader(
         maxReads: Int,
         control: PassControl,
         onProgress: suspend (Int) -> Unit = {},
+    ): LoadResult = load(
+        reads = ScanReadCounter(initialReads = readsUsed, maxReads = maxReads),
+        control = control,
+        onProgress = onProgress,
+    )
+
+    suspend fun load(
+        reads: ScanReadCounter,
+        control: PassControl,
+        onProgress: suspend (Int) -> Unit = {},
     ): LoadResult = withContext(dispatchers.io) {
-        var reads = readsUsed
         var consecutiveFailures = 0
         var retriedFailed = false
 
         while (true) {
             when (control.state) {
                 PassControlState.StopRequested ->
-                    return@withContext LoadResult(reads, failedCount(), LoadStop.UserStopped)
+                    return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.UserStopped)
                 PassControlState.PauseRequested ->
-                    return@withContext LoadResult(reads, failedCount(), LoadStop.Paused)
+                    return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.Paused)
                 PassControlState.Running -> Unit
             }
             val pending = when (val result = cache.nextPending(limit = 1)) {
-                is Result.Error -> return@withContext LoadResult(reads, failedCount(), LoadStop.CompletedWithErrors)
+                is Result.Error -> return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.CompletedWithErrors)
                 is Result.Success -> result.data
             }
             if (pending.isEmpty()) {
@@ -70,10 +79,7 @@ internal class DocumentLoader(
                 }
                 val failed = failedCount()
                 val stop = if (failed > 0) LoadStop.CompletedWithErrors else LoadStop.Completed
-                return@withContext LoadResult(reads, failed, stop)
-            }
-            if (reads >= maxReads) {
-                return@withContext LoadResult(reads, failedCount(), LoadStop.LimitReached)
+                return@withContext LoadResult(reads.readsUsed, failed, stop)
             }
 
             val item = pending.first()
@@ -81,7 +87,9 @@ internal class DocumentLoader(
             var failure: Error? = null
 
             for (attempt in 1..MAX_ATTEMPTS) {
-                reads++
+                if (!reads.tryConsume()) {
+                    return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.LimitReached)
+                }
                 when (val read = firestore.getDocumentByPath(item.path)) {
                     is Result.Success -> {
                         payload = read.data
@@ -93,13 +101,13 @@ internal class DocumentLoader(
                         failure = read.error
                         when (read.error) {
                             DataError.QuotaExceeded ->
-                                return@withContext LoadResult(reads, failedCount(), LoadStop.SuspectedLimit)
+                                return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.SuspectedLimit)
 
                             DataError.PermissionDenied ->
-                                return@withContext LoadResult(reads, failedCount(), LoadStop.PermissionDenied)
+                                return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.PermissionDenied)
 
                             DataError.Unavailable ->
-                                return@withContext LoadResult(reads, failedCount(), LoadStop.Unavailable)
+                                return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.Unavailable)
 
                             else -> Unit
                         }
@@ -124,13 +132,13 @@ internal class DocumentLoader(
                 )
                 consecutiveFailures++
                 if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                    return@withContext LoadResult(reads, failedCount(), LoadStop.SuspectedLimit)
+                    return@withContext LoadResult(reads.readsUsed, failedCount(), LoadStop.SuspectedLimit)
                 }
             }
-            onProgress(reads)
+            onProgress(reads.readsUsed)
         }
         @Suppress("UNREACHABLE_CODE")
-        LoadResult(reads, 0, LoadStop.Completed)
+        LoadResult(reads.readsUsed, 0, LoadStop.Completed)
     }
 
     private suspend fun saveDocument(item: ManifestObject, payload: Map<String, Any>?) {

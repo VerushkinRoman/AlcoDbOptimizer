@@ -2,7 +2,6 @@ package com.alcodb.optimizer.feature_scan.data.repository
 
 import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
 import com.alcodb.optimizer.common.domain.utils.Dispatchers
-import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.domain.models.ManifestObject
@@ -14,13 +13,15 @@ internal enum class WalkOutcome {
     Complete,
     Stopped,
     Paused,
+    LimitReached,
 }
 
 /**
  * Строит манифест структуры базы: коллекции, документы и подколлекции.
  * Обход идёт очередью объектов-коллекций в локальной базе, поэтому его можно
  * остановить, поставить на паузу и продолжить с того же места. Payload
- * документов не читается, поэтому манифест не расходует лимит чтений.
+ * документов не читается, но каждое перечисление структуры учитывается
+ * в общем счётчике чтений и ограничено дневным лимитом.
  */
 internal class ManifestBuilder(
     private val firestore: FirestoreDocumentDataSource,
@@ -28,7 +29,14 @@ internal class ManifestBuilder(
     private val dispatchers: Dispatchers,
 ) {
     suspend fun walk(control: PassControl): Result<WalkOutcome, Error> =
+        walk(control, ScanReadCounter(initialReads = 0, maxReads = Int.MAX_VALUE))
+
+    suspend fun walk(
+        control: PassControl,
+        reads: ScanReadCounter,
+    ): Result<WalkOutcome, Error> =
         withContext(dispatchers.io) {
+            if (!reads.tryConsume()) return@withContext Result.Success(WalkOutcome.LimitReached)
             val roots = when (val result = firestore.listCollections()) {
                 is Result.Error -> {
                     println("[Manifest] listCollections failed: ${result.error}")
@@ -79,10 +87,14 @@ internal class ManifestBuilder(
                     is Result.Error -> return@withContext result
                     is Result.Success -> result.data
                 } ?: break
-                val processed = processCollection(next)
-                if (processed is Result.Error) {
-                    println("[Manifest] collection '${next.path}' failed: ${processed.error}")
-                    return@withContext processed
+                when (val processed = processCollection(next, reads)) {
+                    is Result.Error -> {
+                        println("[Manifest] collection '${next.path}' failed: ${processed.error}")
+                        return@withContext processed
+                    }
+                    is Result.Success -> if (processed.data == WalkOutcome.LimitReached) {
+                        return@withContext Result.Success(WalkOutcome.LimitReached)
+                    }
                 }
             }
 
@@ -93,7 +105,11 @@ internal class ManifestBuilder(
             Result.Success(WalkOutcome.Complete)
         }
 
-    private suspend fun processCollection(collection: ManifestObject): EmptyResult<Error> {
+    private suspend fun processCollection(
+        collection: ManifestObject,
+        reads: ScanReadCounter,
+    ): Result<WalkOutcome, Error> {
+        if (!reads.tryConsume()) return Result.Success(WalkOutcome.LimitReached)
         val documents = when (val result = firestore.listDocumentsByPath(collection.path)) {
             is Result.Error -> return result
             is Result.Success -> result.data
@@ -134,6 +150,7 @@ internal class ManifestBuilder(
             )
             if (documentResult is Result.Error) return documentResult
 
+            if (!reads.tryConsume()) return Result.Success(WalkOutcome.LimitReached)
             val subcollections = when (val result = firestore.listSubcollections(documentPath)) {
                 is Result.Error -> return result
                 is Result.Success -> result.data
@@ -166,10 +183,14 @@ internal class ManifestBuilder(
                 if (subcollectionResult is Result.Error) return subcollectionResult
             }
         }
-        return cache.markCollectionDone(
+        val done = cache.markCollectionDone(
             path = collection.path,
             at = Clock.System.now().toEpochMilliseconds(),
         )
+        return when (done) {
+            is Result.Error -> done
+            is Result.Success -> Result.Success(WalkOutcome.Complete)
+        }
     }
 
     private suspend fun deleteStale(subtree: String, label: String) {

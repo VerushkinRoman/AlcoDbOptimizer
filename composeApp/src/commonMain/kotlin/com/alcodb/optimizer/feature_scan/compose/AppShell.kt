@@ -1,0 +1,220 @@
+package com.alcodb.optimizer.feature_scan.compose
+
+import alcodboptimizer.composeapp.generated.resources.Res
+import alcodboptimizer.composeapp.generated.resources.session_messages
+import alcodboptimizer.composeapp.generated.resources.tab_restore
+import alcodboptimizer.composeapp.generated.resources.tab_scan
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.alcodb.optimizer.common.compose.base_components.AppInvertedIconButton
+import com.alcodb.optimizer.common.compose.theme.spacing
+import com.alcodb.optimizer.feature_scan.compose.dialogs.SessionMessagesDialog
+import com.alcodb.optimizer.feature_scan.presentation.ScanViewModel
+import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
+import org.jetbrains.compose.resources.stringResource
+
+@Composable
+fun AppShell(
+    scanViewModel: ScanViewModel,
+    modifier: Modifier = Modifier,
+) {
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    val scanState by scanViewModel.viewStates().collectAsStateWithLifecycle()
+    val onScanEvent = scanViewModel::obtainEvent
+
+    SessionMessagesDialog(state = scanState, onEvent = onScanEvent)
+
+    // Подложка на весь экран, как в CalendarKMP: заливает статус-бар, нижнюю системную
+    // панель и область выреза камеры. Контент и навигация ложатся поверх неё.
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        val useRail = maxWidth >= 600.dp
+        val tabs = listOf(
+            TabItem(title = stringResource(Res.string.tab_scan), icon = Icons.Rounded.Search),
+            TabItem(title = stringResource(Res.string.tab_restore), icon = Icons.Rounded.Build),
+        )
+
+        if (useRail) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Рейл сам обходит системные панели: верхнее и нижнее поля не дублируем.
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxHeight(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        tabs.forEachIndexed { index, tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == index,
+                                onClick = { selectedTab = index },
+                                icon = { Icon(tab.icon, contentDescription = tab.title) },
+                                label = {
+                                    Text(
+                                        text = tab.title,
+                                        modifier = Modifier.padding(horizontal = MaterialTheme.spacing.sm),
+                                    )
+                                },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                    unselectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                ),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                        .clip(RoundedCornerShape(topStart = 16.dp))
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TabContent(selectedTab = selectedTab, scanViewModel = scanViewModel)
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    TabContent(selectedTab = selectedTab, scanViewModel = scanViewModel)
+                }
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ) {
+                    tabs.forEachIndexed { index, tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == index,
+                            onClick = { selectedTab = index },
+                            icon = { Icon(tab.icon, contentDescription = tab.title) },
+                            label = { Text(tab.title) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                unselectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        // Колокольчик поверх всей навигации в правом верхнем углу, как в CalendarKMP.
+        BadgedBox(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Top + WindowInsetsSides.End,
+                    ),
+                )
+                .padding(MaterialTheme.spacing.lg),
+            badge = {
+                if (scanState.sessionMessages.isNotEmpty()) {
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ) {
+                        Text(scanState.sessionMessages.size.toString())
+                    }
+                }
+            },
+        ) {
+            AppInvertedIconButton(
+                imageVector = Icons.Default.Notifications,
+                onClick = { onScanEvent(ScanScreenEvent.OnSessionMessagesClick) },
+                contentDescription = stringResource(
+                    Res.string.session_messages,
+                    scanState.sessionMessages.size,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabContent(
+    selectedTab: Int,
+    scanViewModel: ScanViewModel,
+) {
+    AnimatedContent(
+        targetState = selectedTab,
+        transitionSpec = {
+            slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it } + fadeOut()
+        },
+        label = "tab_content",
+    ) { tab ->
+        when (tab) {
+            0 -> ScanScreen(viewModel = scanViewModel)
+            1 -> RestoreScreen(scanViewModel = scanViewModel)
+        }
+    }
+}
+
+private data class TabItem(
+    val title: String,
+    val icon: ImageVector,
+)

@@ -43,7 +43,6 @@
     <string name="all_deleted">Deleted %1$d inactive users.</string>
     <string name="delete_partial">Deleted %1$d of %2$d inactive users. Failures: %3$d.</string>
     <string name="user_deleted">User %1$s deleted.</string>
-    <string name="firebase_initialized">Firebase initialized successfully.</string>
     <string name="firebase_init_failed">Failed to initialize Firebase.</string>
     <string name="error_firebase_not_initialized">Firebase not initialized</string>
     <string name="error_unknown">Unknown error</string>
@@ -81,7 +80,7 @@
     <string name="deleting_progress">Deleted: %1$d / %2$d</string>
     <string name="restore">Restore</string>
     <string name="restore_title">Restore from Backup</string>
-    <string name="restore_filter_hint">Filter by user id...</string>
+    <string name="restore_filter_hint">Filter by id or email...</string>
     <string name="restore_select_user">Select a user to restore</string>
     <string name="restore_confirm">Restore</string>
     <string name="restore_complete">User %1$s restored successfully.</string>
@@ -188,4 +187,25 @@
     <string name="actualize_remove_all_confirm_message">All orphaned registry users will be removed.</string>
     <string name="auth_check_remove_all_confirm_title">Delete all auth orphans?</string>
     <string name="auth_check_remove_all_confirm_message">All listed auth users will be deleted.</string>
+    <string name="remote_copy_source">Source</string>
+    <string name="remote_copy_target">Target</string>
+    <string name="remote_copy_email">Email</string>
+    <string name="remote_copy_source_collection">Source collection (old)</string>
+    <string name="remote_copy_submit">Copy by email</string>
+    <string name="remote_copy_target_summary">Target already has %1$d records. Earliest: %2$s. Latest: %3$s. Overwrite?</string>
+    <string name="uid_lookup_button">Find uid by email</string>
+    <string name="uid_lookup_title">Find uid by email</string>
+    <string name="uid_lookup_email_label">Email</string>
+    <string name="uid_lookup_search">Find</string>
+    <string name="uid_lookup_result">Uid: %1$s</string>
+    <string name="uid_lookup_not_found">Uid not found in cache</string>
+    <string name="tab_scan">Scan</string>
+    <string name="tab_restore">Actions</string>
+    <string name="card_scan_title">Scanning</string>
+    <string name="card_cache_title">Cache</string>
+    <string name="card_deletion_title">Deletion</string>
+    <string name="card_remote_title">Remote data</string>
+    <string name="card_search_title">Search</string>
+    <string name="card_limit_title">Read limit</string>
+    <string name="card_progress_title">Scan progress</string>
 </resources>

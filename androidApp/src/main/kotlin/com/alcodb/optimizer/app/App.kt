@@ -32,14 +32,35 @@ class App : Application() {
         }
 
         // Try external storage
-        val externalFile = java.io.File(getExternalFilesDir(null), "firebase-service-account.json")
-        if (externalFile.exists()) {
-            return externalFile.absolutePath
+        getExternalFilesDir(null)?.let { dir ->
+            val externalFile = java.io.File(dir, "firebase-service-account.json")
+            if (externalFile.exists()) {
+                return externalFile.absolutePath
+            }
+        }
+
+        // Try bundled asset (optional, for local debug builds)
+        try {
+            assets.open("firebase-service-account.json").use { input ->
+                val target = java.io.File(filesDir, "firebase-service-account.json")
+                input.copyTo(target.outputStream())
+                return target.absolutePath
+            }
+        } catch (_: Exception) {
+            // Asset not bundled; continue without crashing.
+        }
+
+        // Try common download locations
+        val downloadFile = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+            android.os.Environment.DIRECTORY_DOWNLOADS
+        ), "firebase-service-account.json")
+        if (downloadFile.exists()) {
+            return downloadFile.absolutePath
         }
 
         throw IllegalStateException(
             "Firebase service account key not found. " +
-                    "Place firebase-service-account.json in app's internal storage."
+                    "Place firebase-service-account.json in app assets or internal storage."
         )
     }
 }

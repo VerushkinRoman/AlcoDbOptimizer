@@ -11,17 +11,18 @@
 ## 0. Железные правила (нарушения блокируют merge)
 
 1. **Вся логика UI — в ViewModel.** Композитные экраны НЕ содержат бизнес-состояния и НЕ принимают решений. Любой диалог, выбор, фильтр, загрузка, флаг видимости живут в `State` и меняются только через `obtainEvent(Event)`.
-2. **Запрещено** использовать `remember { mutableStateOf(...) }` / `var x by remember` для состояния, влияющего на бизнес-логику. Допустимо только для чисто декоративных вещей (например, `SnackbarHostState`, высота баннера).
+2. **Запрещено** использовать `remember { mutableStateOf(...) }` / `var x by remember` для состояния, влияющего на бизнес-логику. Допустимо только для чисто декоративных вещей (например, `SnackbarHostState`, высота баннера, фокус).
 3. **Запрещено** вызывать `Inject.instance()` из `@Composable` и из компонентов. ViewModel получает зависимости через DI-конструктор; compose получает ViewModel через `rememberViewModel()`/`rememberInstance()`, платформенные сервисы — через `rememberInstance()`.
 4. **Компоненты stateless.** Все `@Composable` ниже уровня экрана принимают `state` + `onEvent: (XxxEvent) -> Unit` (или конкретные лямбды). Никакого доступа к ViewModel, никаких собственных корутин в компонентах.
 5. **Одноразовые действия** — через `viewAction = XxxAction(...)` + `LaunchedEffect(action)` + `obtainEvent(ClearAction)`.
 6. **Один файл — одна ответственность.** Экран разбивается на `XxxScreen.kt` (ViewModel + подписки) и `components/XxxScreenContent.kt` (контент) + отдельные компоненты; файлы не разрастаются.
 7. **Вложенные фичи разрешены** (feature может содержать дочерние feature), если диалог/флоу относится только к родителю.
 8. **Минимальная видимость (MANDATORY):** функции, свойства и классы — `private`, если используются только в одном файле; `internal`, если используются только в пределах своей фичи; `public` — только для реального кросс-фичевого публичного API. Никаких `public`-членов «на всякий случай».
-9. **Дизайн-система — в Theme.kt.** Все цвета, шейпы и размеры, используемые в нескольких местах, ОБЯЗАНЫ быть объявлены в `Color.kt` / `Theme.kt` и использоваться через `MaterialTheme.colorScheme.xxx` / `MaterialTheme.shapes.xxx`. Запрещено:
+9. **Дизайн-система — в Theme.kt.** Все цвета, шейпы и размеры, используемые в нескольких местах, ОБЯЗАНЫ быть объявлены в `Color.kt` / `Theme.kt` и использоваться через `MaterialTheme.colorScheme.xxx` / `MaterialTheme.shapes.xxx` / `MaterialTheme.spacing.xxx`. Запрещено:
    - `Color(0xFF...)` / `Color.Gray` / `Color.Black` / `Color.White` в composable-функциях (кроме vector path);
    - `RoundedCornerShape(N.dp)` в composable-функциях (кроме уникальных форм, используемых в одном месте);
    - захардкоженные `Spacer(Modifier.height(N.dp))` для размеров, повторяющихся ≥2 раз.
+   - **Отступы — только токены `MaterialTheme.spacing` (MANDATORY).** Любое значение отступа (поле контейнера, `PaddingValues`, `Arrangement.spacedBy`, `Spacer(width/height)`) берётся из `MaterialTheme.spacing` (`xs = 4.dp`, `sm = 8.dp`, `md = 12.dp`, `lg = 16.dp`, `xxl = 32.dp`). Число вне шкалы токенов (2, 6, 14, 18, 24 и т.п.) в отступе — нарушение. Если нужного шага нет — добавляется токеном в `Spacing` (`Theme.kt`), а не числом на месте. Литералы допустимы только для не-отступов (например, ширина/высота компонента, форма иконки) и для нулевого поля у кромки окна.
 10. **@Composable — только в compose-пакете (MANDATORY).** ВСЕ `@Composable`-функции ОБЯЗАНЫ быть объявлены в пакете, оканчивающемся на `.compose` — `feature_<name>/compose/` (включая вложенные sub-features) или `common/compose/`. Запрещено объявлять `@Composable` в пакетах `presentation/`, `domain/`, `data/`; каталог `components/` внутри `presentation/` — грубое нарушение.
 11. **Запрещены полностью квалифицированные обращения к типам и функциям (MANDATORY).** Все классы, функции, enum-значения и константы из других пакетов в коде вызываются ТОЛЬКО через `import` + короткое имя. Запрещено писать полный путь пакета внутри выражений, например `com.alcodb.optimizer.common.domain.utils.Result.Success` — нужно `import com.alcodb.optimizer.common.domain.utils.Result` и `Result.Success`. То же касается типов в сигнатурах, `is`-проверок, вызовов top-level функций. Исключение — строковые литералы, где полное имя встречается как текст.
 12. **Язык — русский (MANDATORY).** Все ответы агента пользователю, планы, отчёты, комментарии и ВСЕ артефакты OpenSpec (`proposal.md`, `design.md`, `tasks.md`, delta-спеки и main-спеки `openspec/specs/**/spec.md`) пишутся на русском языке. Требования и сценарии формулируются по-русски (`### Requirement: <русский текст>`, `#### Scenario: <русский текст>`). На английском остаются только структурные маркеры OpenSpec (`## Requirements`, `## ADDED/MODIFIED/REMOVED Requirements`, `### Requirement:`, `#### Scenario:`, `**WHEN**`/`**THEN**`, `**Reason**:`, `**Migration**:`, `FROM:`/`TO:`), ключевые слова SHALL/MUST, код, идентификаторы, имена файлов/путей, API и библиотек.
@@ -573,10 +574,13 @@ importAll(
 - Ресурсы: `org.jetbrains.compose.resources.stringResource()` / `painterResource()`, не Android `R.` и не JVM-ресурсы. После добавления ключа в `strings.xml` (в оба локаля) достаточно добавить импорт сгенерированного ресурса: `import alcodboptimizer.composeapp.generated.resources.Res`, `import alcodboptimizer.composeapp.generated.resources.<key_name>` и `import org.jetbrains.compose.resources.stringResource`. Если после добавления ресурса не компилируется — причина почти всегда в отсутствующем импорте.
 - **Форматированные строки:** в composable тексты с плейсхолдерами резолвятся только через `stringResource(Res.string.<key>, args)` для `%N$s` / `%N$d`; `.replace(...)` внутри composable не используется. Другие формы (`%1$.0f`, `%1.2f`) CMP не поддерживает и выводит как есть; числа — через `%N$d` + `Int`. Подробно: §4.3.11.
 - **Владение ресурсами и контекстом — только compose-слой (MANDATORY).** Запрещено в `domain/`, `presentation/`, `data/` и в некомпозитных файлах `commonMain`: `Res.*`, `StringResource`, `DrawableResource`, `ImageVector`, ссылки на Material Icons (`androidx.compose.material.icons.*`), а также `android.content.Context` / `ComponentActivity` / `LocalContext`. Домен хранит только типизированные ключи, а соответствие «ключ → ресурс/вектор» выражается композитными мапперами в `compose/`-пакете фичи. Платформенный `Context` доступен только платформенным `actual`-реализациям и композитному коду конкретной платформы (`androidMain/.../compose/`); `expect class PlatformConfiguration` объявляет только платформенно-независимое поведение, а Android-специфичные члены (`androidContext`, `getActivity`) видны лишь в `androidMain`.
-- Общий компонент для нескольких экранов — в `common/compose/components/`; общие composable-утилиты (например, `SharedFlow.collectAsStateWithLifecycle`, clipboard) — в `common/compose/utils/`.
-- UI-эффекты без ViewModel: `SnackbarHostState`, высота баннера (`onHeightChanged`) — допустимы в `remember`, т.к. они декоративные, но они не принимают бизнес-решений.
+- Общий компонент для нескольких экранов — в `common/compose/base_components/` (базовые элементы: кнопки, карточки, диалоги, поля, чипы, индикаторы) или `common/compose/components/` (составные: топбар, заголовки); общие composable-утилиты — в `common/compose/utils/`.
+- **Отступы — через `MaterialTheme.spacing` (MANDATORY).** Подробности в §0.9: поля, `PaddingValues`, `spacedBy` и `Spacer` берут значения из `MaterialTheme.spacing`; число вне шкалы токенов в отступе — нарушение.
+- UI-эффекты без ViewModel: `SnackbarHostState`, высота баннера (`onHeightChanged`), фокус — допустимы в `remember`, т.к. они декоративные, но они не принимают бизнес-решений.
 - **Диалоги управляются state/event.** Новый диалог — stateless-компонент в `compose/dialogs/`, видимость — флагом в `State`, закрытие — `Event`. Не открывать диалог из `remember`-флага.
-- **Контраст и консистентность UI в обеих темах (MANDATORY).** Текст, лежащий на кастомной цветной подложке, ОБЯЗАН иметь явный `color` из токенов (`MaterialTheme.colorScheme...`). Нельзя полагаться на дефолтный `LocalContentColor` (в тёмной теме он может сделать текст невидимым). Общие визуальные компоненты используются с их дефолтными темизированными цветами; запрещены локальные перебивки `containerColor`/`contentColor`, ломающие консистентность.
+- **Контраст и консистентность UI в обеих темах (MANDATORY).** Текст, лежащий на кастомной цветной подложке, ОБЯЗАН иметь явный `color` из токенов (`MaterialTheme.colorScheme...`). Нельзя полагаться на дефолтный `LocalContentColor` (в тёмной теме он может сделать текст невидимым). Контейнер текст-полей — `Color.Transparent` в обеих темах. Общие визуальные компоненты используются с их дефолтными темизированными цветами; запрещены локальные перебивки `containerColor`/`contentColor`, ломающие консистентность.
+- **Ошибки показывает то окно, где произошло действие.** Диалог не полагается на снэкбар экрана под ним; сообщение рисуется в том же окне.
+- **Использовать только общие компоненты и токены темы (MANDATORY).** Экраны и диалоги строятся из компонентов `common/compose/base_components/` и `common/compose/components/` вместо прямых Material3-элементов (`Button`, `Card`, `AlertDialog`, `OutlinedTextField`, `FilterChip`, `TopAppBar`, индикаторы) и используют токены темы вместо локальных стилей.
 
 ---
 
@@ -726,6 +730,9 @@ fun NewFeatureScreen(modifier: Modifier = Modifier) {
 - [ ] Нет захардкоженных пользовательских строк: все тексты — в `values/strings.xml` и `values-ru/strings.xml`.
 - [ ] Нет полных имён пакетов в выражениях — только `import` + короткое имя.
 - [ ] Цвета, шейпы и повторяющиеся размеры — из `Theme.kt`/`Color.kt`.
+- [ ] Отступы — только из `MaterialTheme.spacing`.
+- [ ] Нет прямых Material-компонентов (`Button`, `Card`, `AlertDialog`, `OutlinedTextField`, `FilterChip`, `TopAppBar`, индикаторы) — только общие `App*`-компоненты.
+- [ ] Диалоги фичи открываются только через `AppDialog`/`AppConfirmDialog` (или аналог общего компонента).
 
 ---
 
@@ -734,6 +741,7 @@ fun NewFeatureScreen(modifier: Modifier = Modifier) {
 - [ ] `./gradlew build` — полная сборка всех модулей и таргетов.
 - [ ] `./gradlew :androidApp:assembleDebug` — Android-приложение собирается.
 - [ ] `./gradlew :composeApp:compileKotlinJvm` — JVM-таргет компилируется без предупреждений.
+- [ ] `./gradlew :composeApp:jvmTest` — unit-тесты общего набора проходят.
 - [ ] `./gradlew detekt` — линт всех модулей. В `composeApp` агрегатная задача `detekt` зависит от source-set задач, поэтому проверяется и `commonMain`; запускать именно её, а не задачу одного source set'а.
 - [ ] `./gradlew tasks --all` — модель задач Gradle создаётся без ошибок (проверка синхронизации IDE).
 - [ ] `openspec validate --all` — если менялись спеки или change.
@@ -751,7 +759,7 @@ fun NewFeatureScreen(modifier: Modifier = Modifier) {
 
 **Baseline только сокращается.** Если запись всё же появилась как осознанный долг с обоснованием, change, который режет класс из baseline, обязан удалить его запись в том же PR. Добавление записи ради зелёной сборки запрещено.
 
-`LongMethod` и `CyclomaticComplexMethod` намеренно не включены: они дают десятки срабатываний на `when`-диспетчерах и composable'ах и требуют отдельной калибровки по реальному отчёту.
+`LongMethod` и `CyclomaticComplexMethod` намеренно не включены: они дают десятки срабатываний на `when`-диспетчерах и composable'ах и требуют отдельной калибровки по реальному отчёту. Включать их без порогов по умолчанию нельзя — калибровка выполняется отдельно по реальному отчёту.
 
 ---
 
