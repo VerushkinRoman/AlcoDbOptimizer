@@ -1,5 +1,6 @@
 package com.alcodb.optimizer.feature_scan.presentation.coordinators
 
+import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.domain.models.DeleteAllResult
@@ -47,6 +48,18 @@ internal class DeletionCoordinator(
         exportedFailedUsersPath = null,
         failedUsersExportError = true,
     )
+
+    fun pause(state: ScanScreenState): ScanScreenState =
+        state.copy(isDeletionPaused = true)
+
+    fun resume(state: ScanScreenState): ScanScreenState =
+        state.copy(isDeletionPaused = false)
+
+    suspend fun pauseDeletion(): EmptyResult<Error> = repository.pauseDeletion()
+
+    suspend fun resumeDeletion(): EmptyResult<Error> = repository.resumeDeletion()
+
+    suspend fun stopDeletion(): EmptyResult<Error> = repository.stopDeletion()
 
     suspend fun deleteAll(): Result<DeleteAllResult, Error> = repository.deleteAllInactiveUsers()
 

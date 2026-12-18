@@ -49,13 +49,11 @@ class OrphanCleanupTest {
 
     @Test
     fun authCleanupSkipsUsersFromNewScheme() = runTest {
-        val scan = dataSource()
-        val cache = TestScanCache().apply {
-            logical += LogicalUser("byuid@example.com", "u1", "byuid@example.com", false, true, true)
+        val scan = dataSource().apply {
+            registryUserData = mapOf("byuid@example.com" to mapOf("uid" to "u1"))
         }
         val service = AuthCleanupService(
             scanDataSource = scan,
-            cache = cache,
             dispatchers = TestDispatchers(),
             collections = CollectionsProvider(scan),
         )

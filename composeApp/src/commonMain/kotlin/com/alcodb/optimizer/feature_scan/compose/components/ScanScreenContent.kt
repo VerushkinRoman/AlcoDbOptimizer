@@ -1,9 +1,8 @@
 package com.alcodb.optimizer.feature_scan.compose.components
 
 import alcodboptimizer.composeapp.generated.resources.Res
-import alcodboptimizer.composeapp.generated.resources.actualize
 import alcodboptimizer.composeapp.generated.resources.card_limit_title
-import alcodboptimizer.composeapp.generated.resources.card_progress_title
+import alcodboptimizer.composeapp.generated.resources.card_scan_title
 import alcodboptimizer.composeapp.generated.resources.cache_calendars
 import alcodboptimizer.composeapp.generated.resources.cache_documents
 import alcodboptimizer.composeapp.generated.resources.cache_last_pass
@@ -13,14 +12,13 @@ import alcodboptimizer.composeapp.generated.resources.cache_title
 import alcodboptimizer.composeapp.generated.resources.cache_users_days
 import alcodboptimizer.composeapp.generated.resources.collections_format
 import alcodboptimizer.composeapp.generated.resources.continue_scan
-import alcodboptimizer.composeapp.generated.resources.filter_registered
 import alcodboptimizer.composeapp.generated.resources.full_refresh_title
-import alcodboptimizer.composeapp.generated.resources.inactive_users_count
 import alcodboptimizer.composeapp.generated.resources.manifest_phase_format
-import alcodboptimizer.composeapp.generated.resources.no_inactive_users
+import alcodboptimizer.composeapp.generated.resources.manifest_progress_format
+import alcodboptimizer.composeapp.generated.resources.manifest_current_path_format
+import alcodboptimizer.composeapp.generated.resources.manifest_stats_format
 import alcodboptimizer.composeapp.generated.resources.pause
 import alcodboptimizer.composeapp.generated.resources.paused
-import alcodboptimizer.composeapp.generated.resources.press_start_scan
 import alcodboptimizer.composeapp.generated.resources.read_limit_label
 import alcodboptimizer.composeapp.generated.resources.reads_format
 import alcodboptimizer.composeapp.generated.resources.reset_all
@@ -28,28 +26,25 @@ import alcodboptimizer.composeapp.generated.resources.reset_counter
 import alcodboptimizer.composeapp.generated.resources.resume
 import alcodboptimizer.composeapp.generated.resources.retry_failed
 import alcodboptimizer.composeapp.generated.resources.scanning
-import alcodboptimizer.composeapp.generated.resources.scanning_database
 import alcodboptimizer.composeapp.generated.resources.start_over
 import alcodboptimizer.composeapp.generated.resources.start_scan
 import alcodboptimizer.composeapp.generated.resources.stop
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteSweep
@@ -57,7 +52,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -68,23 +62,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alcodb.optimizer.common.compose.base_components.AppButton
 import com.alcodb.optimizer.common.compose.base_components.AppCard
 import com.alcodb.optimizer.common.compose.base_components.ButtonTone
 import com.alcodb.optimizer.common.compose.base_components.AppCircularProgressIndicator
-import com.alcodb.optimizer.common.compose.base_components.AppFilterChip
 import com.alcodb.optimizer.common.compose.base_components.AppLinearProgressIndicator
 import com.alcodb.optimizer.common.compose.base_components.AppTextField
-import com.alcodb.optimizer.common.compose.components.AppEmptyStateText
 import com.alcodb.optimizer.common.compose.components.AppSectionTitle
+import com.alcodb.optimizer.common.compose.theme.CardGridMinColumnWidth
 import com.alcodb.optimizer.common.compose.theme.spacing
+import com.alcodb.optimizer.common.compose.utils.mouseWheelScroll
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import kotlin.time.Instant
+
+private val LoaderSlotSize = 20.dp
+private val StatusLineHeight = 24.dp
+private val ManifestDetailHeight = 40.dp
 
 @Composable
 internal fun ScanScreenContent(
@@ -94,20 +93,21 @@ internal fun ScanScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val spacing = MaterialTheme.spacing
+    val gridState = rememberLazyStaggeredGridState()
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Adaptive(minSize = CardGridMinColumnWidth),
+            state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(spacing.lg),
+                .mouseWheelScroll(gridState),
+            horizontalArrangement = Arrangement.spacedBy(spacing.lg),
+            verticalItemSpacing = spacing.lg,
+            contentPadding = PaddingValues(spacing.lg),
         ) {
-            ReadLimitCard(state = state, onEvent = onEvent)
-            Spacer(modifier = Modifier.height(spacing.sm))
-            ScanProgressCard(state = state)
-            CacheProgressCard(state = state, onEvent = onEvent)
-            Actions(state = state, onEvent = onEvent)
-            Spacer(modifier = Modifier.height(spacing.md))
-            Results(state = state, onEvent = onEvent)
+            item(key = "read_limit") { ReadLimitCard(state = state, onEvent = onEvent) }
+            item(key = "scan_progress") { ScanProgressCard(state = state, onEvent = onEvent) }
+            item(key = "cache") { CacheProgressCard(state = state, onEvent = onEvent) }
         }
         SnackbarHost(
             hostState = snackbarHostState,
@@ -156,8 +156,12 @@ private fun ReadLimitCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ScanProgressCard(state: ScanScreenState) {
+private fun ScanProgressCard(
+    state: ScanScreenState,
+    onEvent: (ScanScreenEvent) -> Unit,
+) {
     val spacing = MaterialTheme.spacing
     AppCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -165,14 +169,27 @@ private fun ScanProgressCard(state: ScanScreenState) {
                 .fillMaxWidth()
                 .padding(spacing.lg),
         ) {
-            AppSectionTitle(text = stringResource(Res.string.card_progress_title))
-            Spacer(modifier = Modifier.height(spacing.sm))
-            if (state.isScanning || state.isPaused) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                AppSectionTitle(text = stringResource(Res.string.card_scan_title))
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(LoaderSlotSize),
+                    contentAlignment = Alignment.Center,
+                ) {
                     if (state.isScanning) {
                         AppCircularProgressIndicator()
-                        Spacer(modifier = Modifier.width(spacing.sm))
                     }
+                }
+            }
+            Spacer(modifier = Modifier.height(spacing.sm))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(StatusLineHeight),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (state.isScanning || state.isPaused) {
                     Text(
                         text = when {
                             state.isPaused -> stringResource(Res.string.paused)
@@ -184,12 +201,54 @@ private fun ScanProgressCard(state: ScanScreenState) {
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                     )
                 }
-                Spacer(modifier = Modifier.height(spacing.sm))
+            }
+            Spacer(modifier = Modifier.height(spacing.xs))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ManifestDetailHeight),
+            ) {
+                if (state.isManifestPhase) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = if (state.manifestCurrentPath.isNotBlank()) {
+                                stringResource(
+                                    Res.string.manifest_current_path_format,
+                                    state.manifestCurrentPath,
+                                )
+                            } else {
+                                stringResource(Res.string.manifest_phase_format, state.scanObjectsFound)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                Res.string.manifest_stats_format,
+                                state.scanObjectsFound,
+                                state.scanCalendarsFound,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             AppLinearProgressIndicator(
-                progress = if (state.collectionsTotal > 0) {
+                progress = if (state.isManifestPhase) {
+                    if (state.manifestCollectionsTotal > 0) {
+                        state.manifestCollectionsProcessed.toFloat() / state.manifestCollectionsTotal
+                    } else {
+                        0f
+                    }
+                } else if (state.collectionsTotal > 0) {
                     state.collectionsProcessed.toFloat() / state.collectionsTotal
                 } else {
                     0f
@@ -198,11 +257,19 @@ private fun ScanProgressCard(state: ScanScreenState) {
             )
             Spacer(modifier = Modifier.height(spacing.sm))
             Text(
-                text = stringResource(
-                    Res.string.collections_format,
-                    state.collectionsProcessed,
-                    state.collectionsTotal,
-                ),
+                text = if (state.isManifestPhase) {
+                    stringResource(
+                        Res.string.manifest_progress_format,
+                        state.manifestCollectionsProcessed,
+                        state.manifestCollectionsTotal,
+                    )
+                } else {
+                    stringResource(
+                        Res.string.collections_format,
+                        state.collectionsProcessed,
+                        state.collectionsTotal,
+                    )
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -215,11 +282,73 @@ private fun ScanProgressCard(state: ScanScreenState) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
+            Spacer(modifier = Modifier.height(spacing.sm))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.lg, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm),
+            ) {
+                when {
+                    state.isScanning -> {
+                        AppButton(
+                            onClick = { onEvent(ScanScreenEvent.OnStopScan) },
+                            tone = ButtonTone.Action,
+                        ) {
+                            Icon(imageVector = Icons.Default.Stop, contentDescription = null)
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(stringResource(Res.string.stop))
+                        }
+                        AppButton(
+                            text = stringResource(Res.string.pause),
+                            onClick = { onEvent(ScanScreenEvent.OnPauseScan) },
+                            enabled = !state.isInitializingFirebase,
+                            tone = ButtonTone.Action,
+                            icon = Icons.Default.Pause,
+                        )
+                    }
+                    state.isPaused -> {
+                        AppButton(
+                            onClick = { onEvent(ScanScreenEvent.OnResumeScan) },
+                            enabled = !state.isInitializingFirebase,
+                            tone = ButtonTone.Action,
+                        ) {
+                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(stringResource(Res.string.resume))
+                        }
+                    }
+                    else -> {
+                        AppButton(
+                            onClick = {
+                                onEvent(
+                                    if (state.collectionsProcessed > 0 && !state.isComplete) {
+                                        ScanScreenEvent.OnContinueScan
+                                    } else {
+                                        ScanScreenEvent.OnStartScan
+                                    },
+                                )
+                            },
+                            enabled = !state.isInitializingFirebase,
+                            tone = ButtonTone.Action,
+                        ) {
+                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
+                            Spacer(modifier = Modifier.width(spacing.xs))
+                            Text(
+                                when {
+                                    state.isComplete -> stringResource(Res.string.start_over)
+                                    state.collectionsProcessed > 0 -> stringResource(Res.string.continue_scan)
+                                    else -> stringResource(Res.string.start_scan)
+                                },
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
-    Spacer(modifier = Modifier.height(spacing.md))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CacheProgressCard(
     state: ScanScreenState,
@@ -301,189 +430,16 @@ private fun CacheProgressCard(
                     icon = Icons.Default.Refresh,
                 )
             }
-        }
-    }
-    Spacer(modifier = Modifier.height(spacing.md))
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun Actions(
-    state: ScanScreenState,
-    onEvent: (ScanScreenEvent) -> Unit,
-) {
-    val spacing = MaterialTheme.spacing
-
-    AppCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AppSectionTitle(text = stringResource(Res.string.start_scan))
-            Spacer(modifier = Modifier.height(spacing.sm))
-            ActionRow {
-                when {
-                    state.isScanning -> {
-                        AppButton(
-                            onClick = { onEvent(ScanScreenEvent.OnStopScan) },
-                            tone = ButtonTone.Action,
-                        ) {
-                            Icon(imageVector = Icons.Default.Stop, contentDescription = null)
-                            Spacer(modifier = Modifier.width(spacing.xs))
-                            Text(stringResource(Res.string.stop))
-                        }
-                        AppButton(
-                            text = stringResource(Res.string.pause),
-                            onClick = { onEvent(ScanScreenEvent.OnPauseScan) },
-                            enabled = !state.isInitializingFirebase,
-                            tone = ButtonTone.Action,
-                            icon = Icons.Default.Pause,
-                        )
-                    }
-                    state.isPaused -> {
-                        AppButton(
-                            onClick = { onEvent(ScanScreenEvent.OnResumeScan) },
-                            enabled = !state.isInitializingFirebase,
-                            tone = ButtonTone.Action,
-                        ) {
-                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(spacing.xs))
-                            Text(stringResource(Res.string.resume))
-                        }
-                    }
-                    else -> {
-                        AppButton(
-                            onClick = {
-                                onEvent(
-                                    if (state.collectionsProcessed > 0 && !state.isComplete) {
-                                        ScanScreenEvent.OnContinueScan
-                                    } else {
-                                        ScanScreenEvent.OnStartScan
-                                    },
-                                )
-                            },
-                            enabled = !state.isInitializingFirebase,
-                            tone = ButtonTone.Action,
-                        ) {
-                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null)
-                            Spacer(modifier = Modifier.width(spacing.xs))
-                            Text(
-                                when {
-                                    state.isComplete -> stringResource(Res.string.start_over)
-                                    state.collectionsProcessed > 0 -> stringResource(Res.string.continue_scan)
-                                    else -> stringResource(Res.string.start_scan)
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Spacer(modifier = Modifier.height(spacing.sm))
-
-    AppCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            AppSectionTitle(text = stringResource(Res.string.cache_title))
             Spacer(modifier = Modifier.height(spacing.sm))
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(spacing.xs),
             ) {
-                AppButton(text = stringResource(Res.string.actualize), onClick = { onEvent(ScanScreenEvent.OnActualizeClick) }, enabled = !state.isScanning, tone = ButtonTone.Action, icon = Icons.Default.Sync)
                 AppButton(text = stringResource(Res.string.full_refresh_title), onClick = { onEvent(ScanScreenEvent.OnFullRefreshClick) }, enabled = !state.isScanning, tone = ButtonTone.Action, icon = Icons.Default.Refresh)
                 AppButton(text = stringResource(Res.string.reset_all), onClick = { onEvent(ScanScreenEvent.OnCacheResetClick) }, enabled = !state.isScanning, tone = ButtonTone.Action, icon = Icons.Default.DeleteSweep)
             }
         }
     }
-    Spacer(modifier = Modifier.height(spacing.sm))
-
 }
 
-@Composable
-private fun ActionRow(content: @Composable RowScope.() -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm, Alignment.CenterHorizontally),
-        content = content,
-    )
-}
-
-@Composable
-private fun ColumnScope.Results(
-    state: ScanScreenState,
-    onEvent: (ScanScreenEvent) -> Unit,
-) {
-    val spacing = MaterialTheme.spacing
-    if (state.inactiveUsers.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppEmptyStateText(
-                text = when {
-                    state.isScanning -> stringResource(Res.string.scanning_database)
-                    state.collectionsProcessed == 0 -> stringResource(Res.string.press_start_scan)
-                    else -> stringResource(Res.string.no_inactive_users)
-                },
-                modifier = Modifier.padding(horizontal = spacing.lg),
-            )
-        }
-        return
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppSectionTitle(
-            text = stringResource(Res.string.inactive_users_count, state.inactiveUsers.size),
-            modifier = Modifier.weight(1f),
-        )
-        AppFilterChip(
-            selected = state.showOnlyRegistered,
-            onClick = { onEvent(ScanScreenEvent.OnToggleRegisteredOnly) },
-            label = stringResource(Res.string.filter_registered),
-        )
-    }
-    Spacer(modifier = Modifier.height(spacing.sm))
-    val filteredUsers = if (state.showOnlyRegistered) {
-        state.inactiveUsers.filter { it.id.contains("@") }
-    } else {
-        state.inactiveUsers
-    }
-    if (filteredUsers.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            AppEmptyStateText(
-                text = stringResource(Res.string.no_inactive_users),
-                modifier = Modifier.padding(horizontal = spacing.lg),
-            )
-        }
-    } else {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(spacing.sm),
-        ) {
-            items(filteredUsers) { user ->
-                UserListItem(
-                    user = user,
-                    onClick = { onEvent(ScanScreenEvent.OnUserClick(user)) },
-                )
-            }
-        }
-    }
-}

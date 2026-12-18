@@ -4,6 +4,7 @@ data class DeleteAllResult(
     val deleted: Int,
     val total: Int,
     val failedUsers: List<InactiveUser>,
+    val stopped: Boolean = false,
 ) {
     val failed: Int get() = failedUsers.size
 }

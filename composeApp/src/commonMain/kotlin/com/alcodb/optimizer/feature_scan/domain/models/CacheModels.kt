@@ -34,6 +34,8 @@ data class CacheProgress(
     val usersCount: Int = 0,
     val dayRecordsCount: Int = 0,
     val objectsFound: Int = 0,
+    val collectionsTotal: Int = 0,
+    val collectionsDone: Int = 0,
     val readsUsed: Int = 0,
     val maxReads: Int = 0,
     val lastFullPassAt: Long = 0L,
@@ -68,6 +70,8 @@ data class CacheCounts(
     val calendarsTotal: Int = 0,
     val calendarsDone: Int = 0,
     val objectsTotal: Int = 0,
+    val collectionsTotal: Int = 0,
+    val collectionsDone: Int = 0,
 )
 
 /**

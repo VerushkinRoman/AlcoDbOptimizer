@@ -103,6 +103,9 @@ val WideDialogMaxWidth: Dp = 520.dp
 /** Поле от скрима вокруг карточки диалога. */
 val DialogScrimPadding: Dp = 16.dp
 
+/** Минимальная ширина карточки в сетке карточек: меньше — карточки идут в один столбец. */
+val CardGridMinColumnWidth: Dp = 320.dp
+
 /** Рамка фокуса: цвет бренда, толщина [FocusRingWidth] и отступ [FocusRingInset] от края. */
 val FocusRingWidth: Dp = 2.dp
 val FocusRingInset: Dp = 2.dp

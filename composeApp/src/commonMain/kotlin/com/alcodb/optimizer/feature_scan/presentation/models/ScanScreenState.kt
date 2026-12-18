@@ -3,11 +3,14 @@ package com.alcodb.optimizer.feature_scan.presentation.models
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
 import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
 import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
+import com.alcodb.optimizer.feature_scan.domain.models.DatabaseBackupType
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDay
 import com.alcodb.optimizer.feature_scan.domain.models.FoundCollection
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
+import com.alcodb.optimizer.feature_scan.domain.repository.DEFAULT_MAX_READS
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
 import kotlinx.datetime.LocalDate
+import java.io.File
 
 enum class LostSearchDateTarget { Start, End, New, PeakMonth, QuietFrom, QuietTo }
 
@@ -33,17 +36,25 @@ data class ScanScreenState(
     val isPaused: Boolean = false,
     val isManifestPhase: Boolean = false,
     val scanObjectsFound: Int = 0,
+    val scanCalendarsFound: Int = 0,
+    val manifestCollectionsProcessed: Int = 0,
+    val manifestCollectionsTotal: Int = 0,
+    val manifestCurrentPath: String = "",
     val isDeleting: Boolean = false,
+    val isDeletionPaused: Boolean = false,
+    val deletionLog: List<String> = emptyList(),
+    val isDeletionLogDialogVisible: Boolean = false,
     val deletedCount: Int = 0,
     val deletionTotal: Int = 0,
     val collectionsTotal: Int = 0,
     val collectionsProcessed: Int = 0,
     val readsUsed: Int = 0,
-    val maxReads: Int = 1000,
-    val readLimit: Int = 1000,
+    val maxReads: Int = DEFAULT_MAX_READS,
+    val readLimit: Int = DEFAULT_MAX_READS,
     val selectedUser: InactiveUser? = null,
     val showAllDatesInUserDetail: Boolean = false,
     val isDeleteAllConfirmVisible: Boolean = false,
+    val isDeleteSelectedDialogVisible: Boolean = false,
     val isDeleteFailedDialogVisible: Boolean = false,
     val failedDeletionUsers: List<InactiveUser> = emptyList(),
     val exportedFailedUsersPath: String? = null,
@@ -130,6 +141,23 @@ data class ScanScreenState(
     val remoteCopyResolvedSource: String? = null,
     val remoteCopyResolvedUid: String? = null,
     val isRemoteCopyConfirmVisible: Boolean = false,
+    val isDatabaseBackupRunning: Boolean = false,
+    val manualBackupExists: Boolean = false,
+    val manualBackupCreatedAt: Long = 0L,
+    val manualBackupRecords: Int = 0,
+    val autoBackupExists: Boolean = false,
+    val autoBackupCreatedAt: Long = 0L,
+    val autoBackupRecords: Int = 0,
+    val isBackupRestoreDialogVisible: Boolean = false,
+    val isBackupRestoreConfirmVisible: Boolean = false,
+    val pendingBackupRestore: DatabaseBackupType? = null,
+    val isRestoreFromFileDialogVisible: Boolean = false,
+    val restoreFromFile: File? = null,
+    val restoreFromFileToFirebase: Boolean = false,
+    val isRestoreFromFileValidating: Boolean = false,
+    val backupRestoreToFirebase: Boolean = false,
+    val isDatabaseRestoreRunning: Boolean = false,
     val sessionMessages: List<String> = emptyList(),
+    val sessionMessagesReadCount: Int = 0,
     val isSessionMessagesDialogVisible: Boolean = false,
 )

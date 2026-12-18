@@ -3,6 +3,7 @@ package com.alcodb.optimizer.feature_scan.data.datasource
 import com.alcodb.optimizer.common.data.models.CalendarData
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
+import com.alcodb.optimizer.common.data.datasource.AuthUserRecord
 import com.alcodb.optimizer.common.domain.utils.Result
 
 interface ScanDataSource {
@@ -18,5 +19,6 @@ interface ScanDataSource {
     suspend fun getRegistryUserIds(): Result<List<String>, Error>
     suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error>
     suspend fun listAllAuthUsers(): Result<List<String>, Error>
+    suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error>
     fun getReadCount(): Long
 }

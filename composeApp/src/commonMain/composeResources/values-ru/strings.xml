@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AlcoDbOptimizer</string>
+    <string name="app_name">Алко Календарь - Обслуживание</string>
 
     <string name="start_scan">Начать сканирование</string>
     <string name="start_over">Начать сначала</string>
@@ -11,12 +11,14 @@
     <string name="paused">Пауза</string>
     <string name="scanning">Сканирование...</string>
     <string name="manifest_phase_format">Обход структуры: %1$d найдено</string>
+    <string name="manifest_progress_format">Коллекции: %1$d из %2$d</string>
+    <string name="manifest_current_path_format">Сейчас: %1$s</string>
+    <string name="manifest_stats_format">Объектов: %1$d · календарей: %2$d</string>
 
     <string name="collections_format">Календари: %1$d/%2$d</string>
     <string name="reads_format">Использовано чтений: %1$d/%2$d (дневной лимит)</string>
     <string name="read_limit_label">Лимит чтений:</string>
 
-    <string name="press_start_scan">Нажмите «Начать сканирование» для поиска неактивных пользователей</string>
     <string name="scanning_database">Сканирование базы данных...</string>
     <string name="no_inactive_users">Неактивные пользователи не найдены</string>
 
@@ -24,13 +26,20 @@
 
     <string name="delete_all_title">Удалить всех неактивных пользователей</string>
     <string name="delete_all_message">Вы уверены, что хотите удалить %1$d неактивных пользователей? Бэкап будет создан перед удалением.</string>
-    <string name="delete_all">Удалить всех</string>
+    <string name="delete_selected">Удалить выборочно</string>
+    <string name="delete_all">Удалить всех неактивных</string>
     <string name="delete_failed_title">Не удалось удалить: %1$d</string>
     <string name="delete_failed_message">Эти пользователи остались в списке. Можно повторить попытку.</string>
     <string name="delete_failed_retry">Повторить</string>
     <string name="delete_failed_export">Экспорт списка</string>
     <string name="delete_failed_exported">Список сохранён: %1$s</string>
     <string name="delete_failed_export_error">Не удалось сохранить файл.</string>
+    <string name="delete_stopped">Удаление остановлено.</string>
+    <string name="show_log">Показать лог</string>
+    <string name="delete_log_title">Лог удаления</string>
+    <string name="delete_log_copy_all">Копировать всё</string>
+    <string name="delete_log_empty">Записей журнала пока нет</string>
+    <string name="restore_file_picker_title">Выберите файл резервной копии</string>
     <string name="cancel">Отмена</string>
 
     <string name="delete_user_title">Удалить пользователя</string>
@@ -51,6 +60,7 @@
     <string name="error_firestore_unavailable">Firestore: сервис недоступен. Проверьте интернет.</string>
     <string name="error_read_failed">Не удалось прочитать данные из Firestore.</string>
     <string name="error_delete_failed">Не удалось удалить данные.</string>
+    <string name="error_user_no_longer_orphaned">Пользователь больше не осиротевший: появились данные.</string>
     <string name="error_save_progress">Не удалось сохранить прогресс.</string>
     <string name="error_no_data">Нет данных для операции.</string>
     <string name="error_daily_limit_plain">Достигнут дневной лимит чтений.</string>
@@ -89,7 +99,7 @@
     <string name="restore_drink_days">Дней с выпивкой: %1$d</string>
     <string name="restore_last_drink">Последнее употребление: %1$s</string>
     <string name="restoring">Восстановление...</string>
-    <string name="actualize">Актуализировать</string>
+    <string name="actualize">Проверка UID</string>
     <string name="actualize_title">Актуализация реестра пользователей</string>
     <string name="actualize_hint">Фильтр по email...</string>
     <string name="actualize_description">Пользователи в реестре, но без коллекции в базе:</string>
@@ -206,6 +216,40 @@
     <string name="card_deletion_title">Удаление</string>
     <string name="card_remote_title">Удалённые данные</string>
     <string name="card_search_title">Поиск</string>
-    <string name="card_limit_title">Лимит чтений</string>
-    <string name="card_progress_title">Прогресс сканирования</string>
+    <string name="card_limit_title">Счётчик</string>
+    <string name="database_backup_title">Бэкап</string>
+    <string name="database_backup_button">Создать бэкап базы</string>
+    <string name="database_backup_save_button">Сохранить бэкап в файл</string>
+    <string name="database_backup_restore_from_file_button">Восстановить бэкап из файла</string>
+    <string name="database_backup_restore_from_file_title">Восстановление из файла</string>
+    <string name="database_backup_restore_from_file_name">Файл: %1$s</string>
+    <string name="database_backup_restore_from_file_continue">Продолжить?</string>
+    <string name="database_backup_saved">Бэкап базы сохранён в Загрузки</string>
+    <string name="database_backup_running">Идёт создание бэкапа...</string>
+    <string name="database_backup_never">Ручной бэкап ещё не создан</string>
+    <string name="database_backup_auto_info">Автоматический бэкап: %1$d записей, %2$s</string>
+    <string name="database_backup_auto_never">Автоматический бэкап ещё не создан</string>
+    <string name="database_backup_info">Ручной бэкап: %1$d записей, %2$s</string>
+    <string name="database_backup_done">Бэкап базы создан: %1$d записей</string>
+    <string name="database_backup_restore_button">Восстановить базу</string>
+    <string name="restore_user_button">Восстановить пользователя</string>
+    <string name="database_backup_restore_title">Восстановить из бэкапа?</string>
+    <string name="database_backup_restore_auto">Авто</string>
+    <string name="database_backup_restore_manual">Ручной</string>
+    <string name="database_backup_restore_confirm_title">Восстановить базу?</string>
+    <string name="database_backup_restore_confirm_auto">Локальная база будет заменена автоматическим бэкапом от %1$s. Текущие данные будут потеряны.</string>
+    <string name="database_backup_restore_confirm_manual">Локальная база будет заменена ручным бэкапом от %1$s. Текущие данные будут потеряны.</string>
+    <string name="database_backup_restore_confirm">Восстановить</string>
+    <string name="database_backup_restore_firebase">Firebase</string>
+    <string name="backup_restore_confirm_title">Подтверждение</string>
+    <string name="backup_restore_confirm_local">Выбрано восстановление из бэкапа только локально. Продолжить?</string>
+    <string name="backup_restore_confirm_firebase">Выбрано восстановление из бэкапа локально + Firebase. Продолжить?</string>
+    <string name="yes">Да</string>
+    <string name="no">Нет</string>
+    <string name="database_backup_restored">Локальная база восстановлена из бэкапа</string>
+    <string name="database_restore_running">Идёт восстановление базы...</string>
+    <string name="error_backup_failed">Не удалось создать бэкап базы.</string>
+    <string name="error_restore_database_failed">Не удалось восстановить базу из бэкапа.</string>
+    <string name="error_sync_restored_database_failed">База восстановлена локально, но не удалось записать календари в Firebase.</string>
+    <string name="loading">Загрузка...</string>
 </resources>

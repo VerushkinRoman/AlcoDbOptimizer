@@ -37,6 +37,6 @@ fun AppLinearProgressIndicator(
         progress = { progress.coerceIn(0f, 1f) },
         modifier = modifier,
         color = color,
-        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
     )
 }

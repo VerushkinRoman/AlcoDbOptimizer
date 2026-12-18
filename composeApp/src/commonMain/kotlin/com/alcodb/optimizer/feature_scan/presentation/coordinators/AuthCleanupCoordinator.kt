@@ -5,6 +5,7 @@ import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.onError
 import com.alcodb.optimizer.common.domain.utils.onSuccess
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.domain.repository.AuthCleanupRepository
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 
@@ -52,13 +53,13 @@ internal class AuthCleanupCoordinator(
     suspend fun deleteAll(emails: List<String>): Int {
         var deleted = 0
         for (email in emails) {
-            repository.deleteAuthUserByEmail(email)
+            repository.deleteAuthUserByIdentifier(email)
                 .onSuccess { deleted++ }
-                .onError { println("[AuthCheck] Failed to delete $email") }
+                .onError { AppLog.log("[AuthCheck] Failed to delete $email") }
         }
         return deleted
     }
 
     suspend fun deleteSingle(email: String): EmptyResult<Error> =
-        repository.deleteAuthUserByEmail(email)
+        repository.deleteAuthUserByIdentifier(email)
 }

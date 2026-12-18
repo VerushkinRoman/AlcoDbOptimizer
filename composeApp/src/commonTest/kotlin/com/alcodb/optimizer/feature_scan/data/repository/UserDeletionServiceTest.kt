@@ -18,6 +18,7 @@ import java.io.File
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+import com.alcodb.optimizer.common.data.datasource.AuthUserRecord
 import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreFieldDataSource
 import com.alcodb.optimizer.common.domain.utils.DataError
@@ -196,6 +197,9 @@ class UserDeletionServiceTest {
             Result.Success(null)
 
         override suspend fun listAllAuthUsers(): Result<List<String>, Error> =
+            Result.Success(emptyList())
+
+        override suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error> =
             Result.Success(emptyList())
 
         override fun getReadCount(): Long = 0L

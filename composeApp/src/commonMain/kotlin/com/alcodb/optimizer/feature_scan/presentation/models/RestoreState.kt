@@ -8,4 +8,5 @@ data class RestoreState(
     val selectedBackupEntry: BackupEntry? = null,
     val isRestoring: Boolean = false,
     val isRestoreDialogVisible: Boolean = false,
+    val isDatabaseBackupRunning: Boolean = false,
 )

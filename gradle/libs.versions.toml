@@ -18,6 +18,7 @@ kotlin = "2.5.0"
 
 agp = "9.5.3"
 androidx-activity = "1.13.0"
+androidx-core-splashscreen = "1.2.0"
 jetbrains-lifecycle = "2.11.0"
 
 compose-multiplatform = "1.13.0"
@@ -39,6 +40,7 @@ sqldelight = "2.4.1"
 [libraries]
 # Android
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "androidx-activity" }
+androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "androidx-core-splashscreen" }
 
 # Multiplatform
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }

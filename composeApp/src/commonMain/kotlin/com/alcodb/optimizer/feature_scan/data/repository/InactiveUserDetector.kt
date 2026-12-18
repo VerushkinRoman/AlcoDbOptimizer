@@ -52,7 +52,7 @@ internal class InactiveUserDetector {
     }
 
     companion object {
-        private const val ANONYMOUS_THRESHOLD_DAYS = 183L
+        private const val ANONYMOUS_THRESHOLD_DAYS = 365L
         private const val REGISTERED_THRESHOLD_DAYS = 730L
     }
 }

@@ -1,12 +1,16 @@
 package com.alcodb.optimizer.feature_scan.presentation
 import com.alcodb.optimizer.common.domain.utils.Error
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.onError
 import com.alcodb.optimizer.common.domain.utils.onSuccess
 import com.alcodb.optimizer.common.presentation.utils.BaseSharedViewModel
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
-import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
+import com.alcodb.optimizer.feature_scan.domain.models.DatabaseBackupType
+import java.io.File
+import com.alcodb.optimizer.feature_scan.domain.repository.LocalDatabaseBackupRepository
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
+import com.alcodb.optimizer.feature_scan.domain.repository.DEFAULT_MAX_READS
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.RemoteDocumentCopyCoordinator
 import com.alcodb.optimizer.feature_scan.domain.utils.ScanError
 import com.alcodb.optimizer.feature_scan.presentation.coordinators.AuthCleanupCoordinator
@@ -18,11 +22,13 @@ import com.alcodb.optimizer.feature_scan.presentation.coordinators.ScanCacheCoor
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenAction
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 @Suppress("LargeClass")
 class ScanViewModel(
     private val scanRepository: ScanRepository,
     private val remoteCopy: RemoteDocumentCopyCoordinator? = null,
+    private val databaseBackup: LocalDatabaseBackupRepository? = null,
     private val initFirebase: suspend () -> Unit,
 ) : BaseSharedViewModel<ScanScreenState, ScanScreenAction, ScanScreenEvent>(
     initialState = ScanScreenState()
@@ -31,6 +37,14 @@ class ScanViewModel(
     private val deletion = DeletionCoordinator(scanRepository)
     private val restore = RestoreCoordinator(scanRepository)
     private val registryCleanup = RegistryCleanupCoordinator(scanRepository)
+    private var actualizeJob: Job? = null
+    private var authCheckJob: Job? = null
+    private var authDeleteJob: Job? = null
+    private var restoreJob: Job? = null
+    private var restoreConfirmJob: Job? = null
+    private var lostSearchJob: Job? = null
+    private var uidLookupJob: Job? = null
+    private var remoteCopyJob: Job? = null
     private val authCleanup = AuthCleanupCoordinator(scanRepository)
     private val cache = ScanCacheCoordinator(scanRepository)
     init {
@@ -46,13 +60,15 @@ class ScanViewModel(
             ScanScreenEvent.OnCacheResetClick -> viewState = viewState.copy(isCacheResetDialogVisible = true)
             ScanScreenEvent.OnCacheResetConfirm -> {
                 viewState = viewState.copy(isCacheResetDialogVisible = false)
-                withViewModelScope {
-                    cache.reset()
-                        .onSuccess {
-                            viewState = cache.cleared(viewState)
-                            viewAction = ScanScreenAction.ShowCacheResetDone
-                        }
-                        .onError { viewAction = ScanScreenAction.ShowError(it) }
+                backupHandler.runWithAutoBackup {
+                    withViewModelScope {
+                        cache.reset()
+                            .onSuccess {
+                                viewState = cache.cleared(viewState)
+                                viewAction = ScanScreenAction.ShowCacheResetDone
+                            }
+                            .onError { viewAction = ScanScreenAction.ShowError(it) }
+                    }
                 }
             }
             ScanScreenEvent.OnCacheResetDismiss ->
@@ -60,32 +76,34 @@ class ScanViewModel(
             ScanScreenEvent.OnFullRefreshClick ->
                 viewState = viewState.copy(isFullRefreshConfirmVisible = true)
             ScanScreenEvent.OnFullRefreshConfirm -> {
-                viewState = viewState.copy(
-                    isFullRefreshConfirmVisible = false,
-                    isScanning = true,
-                    isPaused = false,
-                    errorMessage = null,
-                    maxReads = viewState.readLimit,
-                )
-                withViewModelScope {
-                    scanRepository.startFullRefresh(maxReads = viewState.readLimit)
-                        .onSuccess {
-                            viewState = viewState.copy(isScanning = false)
-                            viewAction = if (viewState.cacheDocumentsFailed > 0) {
-                                ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
-                            } else {
-                                ScanScreenAction.ShowScanComplete
+                viewState = viewState.copy(isFullRefreshConfirmVisible = false)
+                backupHandler.runWithAutoBackup {
+                    viewState = viewState.copy(
+                        isScanning = true,
+                        isPaused = false,
+                        errorMessage = null,
+                        maxReads = viewState.readLimit,
+                    )
+                    withViewModelScope {
+                        scanRepository.startFullRefresh(maxReads = viewState.readLimit)
+                            .onSuccess {
+                                viewState = viewState.copy(isScanning = false)
+                                viewAction = if (viewState.cacheDocumentsFailed > 0) {
+                                    ScanScreenAction.ShowScanCompletedWithErrors(viewState.cacheDocumentsFailed)
+                                } else {
+                                    ScanScreenAction.ShowScanComplete
+                                }
                             }
-                        }
-                        .onError { error ->
-                            println("[ViewModel] Full refresh error: $error")
-                            viewState = viewState.copy(isScanning = false)
-                            viewAction = if (error == ScanError.ScanPaused) {
-                                null
-                            } else {
-                                scanActionFor(error, viewState.maxReads, viewState.cacheStopReason)
+                            .onError { error ->
+                                AppLog.log("[ViewModel] Full refresh error: $error")
+                                viewState = viewState.copy(isScanning = false)
+                                viewAction = if (error == ScanError.ScanPaused) {
+                                    null
+                                } else {
+                                    scanActionFor(error, viewState.maxReads)
+                                }
                             }
-                        }
+                    }
                 }
             }
             ScanScreenEvent.OnFullRefreshDismiss ->
@@ -100,11 +118,35 @@ class ScanViewModel(
             }
             ScanScreenEvent.OnResumeScan -> onResumeScan()
             ScanScreenEvent.OnDeleteAllClick -> viewState = viewState.copy(isDeleteAllConfirmVisible = true)
+            ScanScreenEvent.OnDeleteSelectedClick -> viewState = viewState.copy(isDeleteSelectedDialogVisible = true)
+            ScanScreenEvent.OnDeleteSelectedDismiss -> viewState = viewState.copy(isDeleteSelectedDialogVisible = false)
             ScanScreenEvent.OnDeleteAllConfirm -> startDeletion(isRetry = false)
             ScanScreenEvent.OnDeleteAllDismiss -> viewState = viewState.copy(isDeleteAllConfirmVisible = false)
             ScanScreenEvent.OnDeleteFailedDismiss -> viewState = deletion.dismissFailed(viewState)
             ScanScreenEvent.OnDeleteFailedRetry -> startDeletion(isRetry = true)
             ScanScreenEvent.OnDeleteFailedExport -> exportFailedUsers()
+            ScanScreenEvent.OnDeletePause -> {
+                if (viewState.isDeleting && !viewState.isDeletionPaused) {
+                    viewState = deletion.pause(viewState)
+                    withViewModelScope { deletion.pauseDeletion() }
+                }
+            }
+            ScanScreenEvent.OnDeleteResume -> {
+                if (viewState.isDeleting && viewState.isDeletionPaused) {
+                    viewState = deletion.resume(viewState)
+                    withViewModelScope { deletion.resumeDeletion() }
+                }
+            }
+            ScanScreenEvent.OnDeleteStop -> {
+                if (viewState.isDeleting) {
+                    viewState = deletion.resume(viewState)
+                    withViewModelScope { deletion.stopDeletion() }
+                }
+            }
+            ScanScreenEvent.OnDeletionLogClick ->
+                viewState = viewState.copy(isDeletionLogDialogVisible = true)
+            ScanScreenEvent.OnDeletionLogDismiss ->
+                viewState = viewState.copy(isDeletionLogDialogVisible = false)
             is ScanScreenEvent.OnUserClick -> viewState = viewState.copy(
                 selectedUser = viewEvent.user,
                 showAllDatesInUserDetail = false,
@@ -124,14 +166,55 @@ class ScanViewModel(
             ScanScreenEvent.OnResetAll -> viewState = viewState.copy(isCacheResetDialogVisible = true)
             ScanScreenEvent.OnToggleRegisteredOnly ->
                 viewState = viewState.copy(showOnlyRegistered = !viewState.showOnlyRegistered)
+            ScanScreenEvent.OnManualBackupClick -> backupHandler.createManualBackup()
+            ScanScreenEvent.OnSaveBackupToDownloadsClick -> backupHandler.saveBackupToDownloads()
+            ScanScreenEvent.OnBackupRestoreClick -> backupHandler.openRestoreDialog()
+            ScanScreenEvent.OnBackupRestoreDismiss ->
+                viewState = viewState.copy(isBackupRestoreDialogVisible = false)
+            is ScanScreenEvent.OnBackupRestoreSelect -> backupHandler.selectRestoreType(viewEvent.type)
+            ScanScreenEvent.OnBackupRestoreConfirm -> backupHandler.confirmRestore()
+            ScanScreenEvent.OnBackupRestoreConfirmDismiss -> viewState = viewState.copy(
+                isBackupRestoreConfirmVisible = false,
+                pendingBackupRestore = null,
+                backupRestoreToFirebase = false,
+            )
+            is ScanScreenEvent.OnBackupRestoreFirebaseToggle ->
+                viewState = viewState.copy(backupRestoreToFirebase = viewEvent.enabled)
+            is ScanScreenEvent.OnRestoreFromFileSelected -> backupHandler.onFileSelected(viewEvent.path)
+            ScanScreenEvent.OnRestoreFromFileDismiss -> viewState = viewState.copy(
+                isRestoreFromFileDialogVisible = false,
+                restoreFromFile = null,
+                restoreFromFileToFirebase = false,
+                isRestoreFromFileValidating = false,
+            )
+            is ScanScreenEvent.OnRestoreFromFileFirebaseToggle ->
+                viewState = viewState.copy(restoreFromFileToFirebase = viewEvent.enabled)
+            ScanScreenEvent.OnRestoreFromFileConfirm -> backupHandler.confirmRestoreFromFile()
+            ScanScreenEvent.OnRestoreFromFileConfirmDismiss -> viewState = viewState.copy(
+                isRestoreFromFileDialogVisible = false,
+                restoreFromFile = null,
+                restoreFromFileToFirebase = false,
+            )
             ScanScreenEvent.OnRestoreClick -> loadBackupEntries()
-            ScanScreenEvent.OnRestoreDismiss -> viewState = restore.dismiss(viewState)
+            ScanScreenEvent.OnRestoreDismiss -> {
+                restoreJob?.cancel()
+                restoreJob = null
+                restoreConfirmJob?.cancel()
+                restoreConfirmJob = null
+                viewState = restore.stopRestoring(viewState)
+                viewState = restore.dismiss(viewState)
+            }
             is ScanScreenEvent.OnRestoreFilterChanged -> viewState = restore.filterChanged(viewState, viewEvent.filter)
             is ScanScreenEvent.OnRestoreSelectEntry ->
                 viewState = restore.selectEntry(viewState, viewEvent.entry)
             ScanScreenEvent.OnRestoreConfirm -> confirmRestore()
             ScanScreenEvent.OnActualizeClick -> loadOrphanedRegistryUsers()
-            ScanScreenEvent.OnActualizeDismiss -> viewState = registryCleanup.dismiss(viewState)
+            ScanScreenEvent.OnActualizeDismiss -> {
+                actualizeJob?.cancel()
+                actualizeJob = null
+                viewState = registryCleanup.stopLoading(viewState)
+                viewState = registryCleanup.dismiss(viewState)
+            }
             is ScanScreenEvent.OnActualizeFilterChanged -> viewState = registryCleanup.filterChanged(viewState, viewEvent.filter)
             ScanScreenEvent.OnActualizeRemoveAll ->
                 viewState = viewState.copy(isActualizeRemoveAllConfirmVisible = true)
@@ -144,7 +227,14 @@ class ScanViewModel(
             is ScanScreenEvent.OnActualizeRemoveSingle ->
                 removeSingleOrphanedUser(viewEvent.user.email)
             ScanScreenEvent.OnAuthCheckClick -> loadAuthOrphans()
-            ScanScreenEvent.OnAuthCheckDismiss -> viewState = authCleanup.dismiss(viewState)
+            ScanScreenEvent.OnAuthCheckDismiss -> {
+                authCheckJob?.cancel()
+                authCheckJob = null
+                authDeleteJob?.cancel()
+                authDeleteJob = null
+                viewState = authCleanup.stopChecking(viewState)
+                viewState = authCleanup.dismiss(viewState)
+            }
             is ScanScreenEvent.OnAuthCheckFilterChanged -> viewState = authCleanup.filterChanged(viewState, viewEvent.filter)
             ScanScreenEvent.OnAuthCheckDeleteAll ->
                 viewState = viewState.copy(isAuthCheckDeleteAllConfirmVisible = true)
@@ -156,16 +246,26 @@ class ScanViewModel(
                 viewState = viewState.copy(isAuthCheckDeleteAllConfirmVisible = false)
             is ScanScreenEvent.OnAuthCheckDeleteSingle -> deleteSingleAuthOrphan(viewEvent.email)
             ScanScreenEvent.OnLostSearchClick -> viewState = lostSearch.open(viewState)
-            ScanScreenEvent.OnLostSearchDismiss -> viewState = lostSearch.dismiss(viewState)
+            ScanScreenEvent.OnLostSearchDismiss -> {
+                lostSearchJob?.cancel()
+                lostSearchJob = null
+                viewState = lostSearch.stopRunning(viewState)
+                viewState = lostSearch.dismiss(viewState)
+            }
             ScanScreenEvent.OnLostSearchRun -> runLostSearch()
             is ScanScreenEvent.OnMessageLogged -> {
+                val messages = (viewState.sessionMessages + viewEvent.message)
+                    .takeLast(MAX_SESSION_MESSAGES)
                 viewState = viewState.copy(
-                    sessionMessages = (viewState.sessionMessages + viewEvent.message)
-                        .takeLast(MAX_SESSION_MESSAGES),
+                    sessionMessages = messages,
+                    sessionMessagesReadCount = viewState.sessionMessagesReadCount.coerceAtMost(messages.size),
                 )
             }
             ScanScreenEvent.OnSessionMessagesClick ->
-                viewState = viewState.copy(isSessionMessagesDialogVisible = true)
+                viewState = viewState.copy(
+                    isSessionMessagesDialogVisible = true,
+                    sessionMessagesReadCount = viewState.sessionMessages.size,
+                )
             ScanScreenEvent.OnSessionMessagesDismiss ->
                 viewState = viewState.copy(isSessionMessagesDialogVisible = false)
             is ScanScreenEvent.OnRemoteCopyClick,
@@ -182,7 +282,11 @@ class ScanViewModel(
                 uidLookupUid = null,
                 uidLookupNotFound = false,
             )
-            ScanScreenEvent.OnUidLookupDismiss -> viewState = viewState.copy(isUidLookupDialogVisible = false)
+            ScanScreenEvent.OnUidLookupDismiss -> {
+                uidLookupJob?.cancel()
+                uidLookupJob = null
+                viewState = viewState.copy(isUidLookupDialogVisible = false)
+            }
             is ScanScreenEvent.OnUidLookupEmailChanged -> viewState = viewState.copy(
                 uidLookupEmail = viewEvent.email,
                 uidLookupUid = null,
@@ -196,7 +300,7 @@ class ScanViewModel(
     private fun onUidLookupSubmit() {
         val email = viewState.uidLookupEmail.trim()
         if (email.isBlank()) return
-        withViewModelScope {
+        uidLookupJob = withViewModelScope {
             scanRepository.findUidByEmail(email)
                 .onSuccess { uid ->
                     if (uid.isNullOrBlank()) {
@@ -211,6 +315,23 @@ class ScanViewModel(
 
     private fun loadSavedData() {
         withViewModelScope {
+            val backup = databaseBackup ?: return@withViewModelScope
+            backup.getManualBackupInfo().onSuccess { info ->
+                viewState = viewState.copy(
+                    manualBackupExists = info.exists,
+                    manualBackupCreatedAt = info.createdAt,
+                    manualBackupRecords = info.recordCount,
+                )
+            }
+            backup.getAutomaticBackupInfo().onSuccess { info ->
+                viewState = viewState.copy(
+                    autoBackupExists = info.exists,
+                    autoBackupCreatedAt = info.createdAt,
+                    autoBackupRecords = info.recordCount,
+                )
+            }
+        }
+        withViewModelScope {
             scanRepository.getInactiveUsers().collectLatest { result ->
                 result.onSuccess { users ->
                     viewState = viewState.copy(inactiveUsers = users)
@@ -224,6 +345,10 @@ class ScanViewModel(
                     isPaused = progress.isPaused,
                     isManifestPhase = progress.isManifestPhase,
                     scanObjectsFound = progress.objectsFound,
+                    scanCalendarsFound = progress.calendarsFound,
+                    manifestCollectionsProcessed = progress.manifestCollectionsProcessed,
+                    manifestCollectionsTotal = progress.manifestCollectionsTotal,
+                    manifestCurrentPath = progress.manifestCurrentPath,
                     collectionsTotal = progress.collectionsTotal,
                     collectionsProcessed = progress.collectionsProcessed,
                     readsUsed = progress.readsUsed,
@@ -243,9 +368,15 @@ class ScanViewModel(
             scanRepository.getDeletionProgress().collectLatest { (deleted, total) ->
                 viewState = viewState.copy(
                     isDeleting = total > 0,
+                    isDeletionPaused = if (total > 0) viewState.isDeletionPaused else false,
                     deletedCount = deleted,
                     deletionTotal = total,
                 )
+            }
+        }
+        withViewModelScope {
+            scanRepository.getDeletionLog().collectLatest { log ->
+                viewState = viewState.copy(deletionLog = log)
             }
         }
     }
@@ -265,25 +396,29 @@ class ScanViewModel(
         }
     }
     private fun onStartScan() {
-        viewState = viewState.copy(
-            isScanning = true,
-            isPaused = false,
-            errorMessage = null,
-            maxReads = viewState.readLimit,
-        )
-        withViewModelScope { runScan() }
+        backupHandler.runWithAutoBackup {
+            viewState = viewState.copy(
+                isScanning = true,
+                isPaused = false,
+                errorMessage = null,
+                maxReads = viewState.readLimit,
+            )
+            withViewModelScope { runScan() }
+        }
     }
 
     private fun onResumeScan() {
-        viewState = viewState.copy(
-            isScanning = true,
-            isPaused = false,
-            errorMessage = null,
-            maxReads = viewState.readLimit,
-        )
-        withViewModelScope {
-            scanRepository.resumeScan()
-            runScan()
+        backupHandler.runWithAutoBackup {
+            viewState = viewState.copy(
+                isScanning = true,
+                isPaused = false,
+                errorMessage = null,
+                maxReads = viewState.readLimit,
+            )
+            withViewModelScope {
+                scanRepository.resumeScan()
+                runScan()
+            }
         }
     }
 
@@ -299,36 +434,44 @@ class ScanViewModel(
                 }
             }
             .onError { error ->
-                println("[ViewModel] Scan error: $error")
+                AppLog.log("[ViewModel] Scan error: $error")
                 viewState = viewState.copy(isScanning = false)
                 viewAction = if (error == ScanError.ScanPaused) {
                     null
                 } else {
-                    scanActionFor(error, viewState.maxReads, viewState.cacheStopReason)
+                    scanActionFor(error, viewState.maxReads)
                 }
             }
     }
     
     private fun startDeletion(isRetry: Boolean) {
         if (isRetry && viewState.isDeleting) return
-        viewState = if (isRetry) deletion.startRetry(viewState) else deletion.startDeleteAll(viewState)
-        withViewModelScope {
-            deletion.deleteAll()
-                .onSuccess { result ->
-                    viewState = deletion.applyResult(viewState, result)
-                    if (result.failedUsers.isEmpty()) {
-                        viewAction = ScanScreenAction.ShowDeleteComplete(
-                            deleted = result.deleted,
-                            total = result.total,
-                            failed = result.failed,
-                        )
+        viewState = (if (isRetry) deletion.startRetry(viewState) else deletion.startDeleteAll(viewState))
+            .copy(isDeletionPaused = false)
+        backupHandler.runWithAutoBackup {
+            withViewModelScope {
+                deletion.deleteAll()
+                    .onSuccess { result ->
+                        viewState = deletion.applyResult(viewState, result)
+                            .copy(isDeletionPaused = false)
+                        viewAction = when {
+                            result.stopped -> ScanScreenAction.ShowDeletionStopped
+                            result.failedUsers.isEmpty() -> ScanScreenAction.ShowDeleteComplete(
+                                deleted = result.deleted,
+                                total = result.total,
+                                failed = result.failed,
+                            )
+                            else -> null
+                        }
                     }
-                }
-                .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+                    .onError { error ->
+                        viewState = viewState.copy(isDeletionPaused = false)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
+
     private fun exportFailedUsers() {
         withViewModelScope {
             deletion.exportFailedUsers(viewState.failedDeletionUsers)
@@ -339,15 +482,17 @@ class ScanViewModel(
     private fun onDeleteSingleConfirm() {
         val user = viewState.selectedUser ?: return
         viewState = viewState.copy(isDeleteSingleConfirmVisible = false)
-        withViewModelScope {
-            scanRepository.deleteUser(user.id, user.isAnonymous)
-                .onSuccess {
-                    viewState = viewState.copy(selectedUser = null)
-                    viewAction = ScanScreenAction.ShowUserDeleted(user.id)
-                }
-                .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+        backupHandler.runWithAutoBackup {
+            withViewModelScope {
+                scanRepository.deleteUser(user.id, user.isAnonymous)
+                    .onSuccess {
+                        viewState = viewState.copy(selectedUser = null)
+                        viewAction = ScanScreenAction.ShowUserDeleted(user.id)
+                    }
+                    .onError { error ->
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
     private fun onResetCounter() {
@@ -358,7 +503,7 @@ class ScanViewModel(
                         readsUsed = 0,
                         collectionsProcessed = 0,
                         collectionsTotal = 0,
-                        maxReads = 1000,
+                        maxReads = DEFAULT_MAX_READS,
                         isComplete = false,
                         lastScanDate = 0L,
                     )
@@ -373,7 +518,7 @@ class ScanViewModel(
         }
     }
     private fun loadBackupEntries() {
-        withViewModelScope {
+        restoreJob = withViewModelScope {
             restore.loadEntries()
                 .onSuccess { entries -> viewState = restore.show(viewState, entries) }
                 .onError { error ->
@@ -383,26 +528,28 @@ class ScanViewModel(
     }
     private fun confirmRestore() {
         val entry: BackupEntry = viewState.selectedBackupEntry ?: return
-        viewState = restore.startRestore(viewState)
-        withViewModelScope {
-            restore.restore(entry)
-                .onSuccess {
-                    viewState = restore.applySuccess(viewState)
-                    viewAction = if (entry.snapshot?.uid.isNullOrBlank()) {
-                        ScanScreenAction.ShowRestoreUidUnknown(entry.user.id)
-                    } else {
-                        ScanScreenAction.ShowRestoreComplete(entry.user.id)
+        backupHandler.runWithAutoBackup {
+            viewState = restore.startRestore(viewState)
+            restoreConfirmJob = withViewModelScope {
+                restore.restore(entry)
+                    .onSuccess {
+                        viewState = restore.applySuccess(viewState)
+                        viewAction = if (entry.snapshot?.uid.isNullOrBlank()) {
+                            ScanScreenAction.ShowRestoreUidUnknown(entry.user.id)
+                        } else {
+                            ScanScreenAction.ShowRestoreComplete(entry.user.id)
+                        }
                     }
-                }
-                .onError { error ->
-                    viewState = restore.stopRestoring(viewState)
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+                    .onError { error ->
+                        viewState = restore.stopRestoring(viewState)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
     private fun loadOrphanedRegistryUsers() {
         viewState = registryCleanup.show(viewState)
-        withViewModelScope {
+        actualizeJob = withViewModelScope {
             registryCleanup.findOrphaned()
                 .onSuccess { (total, users) ->
                     viewState = registryCleanup.applyLoaded(viewState, total, users)
@@ -416,34 +563,39 @@ class ScanViewModel(
     private fun removeAllOrphanedUsers() {
         val users = viewState.orphanedRegistryUsers
         if (users.isEmpty()) return
-        viewState = registryCleanup.startRemoveAll(viewState)
-        withViewModelScope {
-            registryCleanup.removeAll(users)
-                .onSuccess {
-                    viewState = registryCleanup.applyRemoveAllSuccess(viewState)
-                    viewAction = ScanScreenAction.ShowActualizeComplete(users.size)
-                }
-                .onError { error ->
-                    viewState = registryCleanup.stopRemoving(viewState)
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+        backupHandler.runWithAutoBackup {
+            viewState = registryCleanup.startRemoveAll(viewState)
+            withViewModelScope {
+                registryCleanup.removeAll(users)
+                    .onSuccess {
+                        viewState = registryCleanup.applyRemoveAllSuccess(viewState)
+                        viewAction = ScanScreenAction.ShowActualizeComplete(users.size)
+                    }
+                    .onError { error ->
+                        viewState = registryCleanup.stopRemoving(viewState)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
+
     private fun removeSingleOrphanedUser(email: String) {
-        withViewModelScope {
-            registryCleanup.removeSingle(email)
-                .onSuccess {
-                    viewState = registryCleanup.applyRemoveSingle(viewState, email)
-                    viewAction = ScanScreenAction.ShowActualizeComplete(1)
-                }
-                .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+        backupHandler.runWithAutoBackup {
+            withViewModelScope {
+                registryCleanup.removeSingle(email)
+                    .onSuccess {
+                        viewState = registryCleanup.applyRemoveSingle(viewState, email)
+                        viewAction = ScanScreenAction.ShowActualizeComplete(1)
+                    }
+                    .onError { error ->
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
     private fun loadAuthOrphans() {
         viewState = authCleanup.show(viewState)
-        withViewModelScope {
+        authCheckJob = withViewModelScope {
             authCleanup.findOrphaned()
                 .onSuccess { emails ->
                     viewState = authCleanup.applyLoaded(viewState, emails)
@@ -454,31 +606,36 @@ class ScanViewModel(
                 }
         }
     }
-    private fun deleteAllAuthOrphans() {
-        viewState = authCleanup.startDeleteAll(viewState)
-        withViewModelScope {
-            val deleted = authCleanup.deleteAll(viewState.authOrphanEmails.toList())
-            viewState = authCleanup.applyDeleteAllSuccess(viewState)
-            viewAction = ScanScreenAction.ShowAuthCheckComplete(deleted)
+        private fun deleteAllAuthOrphans() {
+        backupHandler.runWithAutoBackup {
+            viewState = authCleanup.startDeleteAll(viewState)
+            authDeleteJob = withViewModelScope {
+                val deleted = authCleanup.deleteAll(viewState.authOrphanEmails.toList())
+                viewState = authCleanup.applyDeleteAllSuccess(viewState)
+                viewAction = ScanScreenAction.ShowAuthCheckComplete(deleted)
+            }
         }
     }
+
     private fun deleteSingleAuthOrphan(email: String) {
-        withViewModelScope {
-            authCleanup.deleteSingle(email)
-                .onSuccess {
-                    viewState = authCleanup.applyDeleteSingle(viewState, email)
-                    viewAction = ScanScreenAction.ShowAuthCheckComplete(1)
-                }
-                .onError { error ->
-                    viewAction = ScanScreenAction.ShowError(error)
-                }
+        backupHandler.runWithAutoBackup {
+            authDeleteJob = withViewModelScope {
+                authCleanup.deleteSingle(email)
+                    .onSuccess {
+                        viewState = authCleanup.applyDeleteSingle(viewState, email)
+                        viewAction = ScanScreenAction.ShowAuthCheckComplete(1)
+                    }
+                    .onError { error ->
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
         }
     }
     private fun runLostSearch() {
         if (viewState.isLostSearchRunning || !lostSearch.canRun(viewState)) return
         val (prepared, criteria) = lostSearch.prepareRun(viewState)
         viewState = prepared
-        withViewModelScope {
+        lostSearchJob = withViewModelScope {
             lostSearch.search(criteria)
                 .onSuccess { result ->
                     viewState = lostSearch.applyResult(viewState, result)
@@ -502,8 +659,11 @@ class ScanViewModel(
                         isRemoteCopyLoading = false,
                         isRemoteCopyConfirmVisible = false,
                     )
-                ScanScreenEvent.OnRemoteCopyDismiss ->
+                ScanScreenEvent.OnRemoteCopyDismiss -> {
+                    remoteCopyJob?.cancel()
+                    remoteCopyJob = null
                     viewState = viewState.copy(isRemoteCopyDialogVisible = false)
+                }
                 is ScanScreenEvent.OnRemoteCopyEmailChanged ->
                     viewState = viewState.copy(remoteCopyEmail = viewEvent.email, remoteCopyError = null)
                 is ScanScreenEvent.OnRemoteCopySourceCollectionChanged ->
@@ -525,7 +685,7 @@ class ScanViewModel(
             }
             val sourceCollection = viewState.remoteCopySourceCollection.trim().ifBlank { email }
             viewState = viewState.copy(isRemoteCopyLoading = true, remoteCopyError = null)
-            withViewModelScope {
+            remoteCopyJob = withViewModelScope {
                 val uidResult = scanRepository.findUidByEmail(email)
                 when (uidResult) {
                     is Result.Error -> {
@@ -583,7 +743,7 @@ class ScanViewModel(
 
         private fun doCopy(coordinator: RemoteDocumentCopyCoordinator, sourceCollection: String, uid: String) {
             val targetCollection = "users/$uid/data"
-            withViewModelScope {
+            remoteCopyJob = withViewModelScope {
                 val sourceDocument = coordinator.getDocument(sourceCollection, "Dates")
                 when (sourceDocument) {
                     is Result.Error -> {
@@ -596,14 +756,25 @@ class ScanViewModel(
                             viewState = viewState.copy(isRemoteCopyLoading = false, remoteCopyError = "Source document not found")
                             return@withViewModelScope
                         }
-                        coordinator.copy(sourceCollection, "Dates", targetCollection, "Dates")
-                            .onSuccess {
-                                viewState = viewState.copy(isRemoteCopyLoading = false, isRemoteCopyDialogVisible = false)
+                        backupHandler.runWithAutoBackup {
+                            withViewModelScope {
+                                coordinator.copy(sourceCollection, "Dates", targetCollection, "Dates")
+                                    .onSuccess {
+                                        viewState = viewState.copy(
+                                            isRemoteCopyLoading = false,
+                                            isRemoteCopyDialogVisible = false,
+                                        )
+                                        withViewModelScope { scanRepository.refreshInactiveUsers() }
+                                    }
+                                    .onError { error ->
+                                        viewState = viewState.copy(
+                                            isRemoteCopyLoading = false,
+                                            remoteCopyError = error.toString(),
+                                        )
+                                        viewAction = ScanScreenAction.ShowError(error)
+                                    }
                             }
-                            .onError { error ->
-                                viewState = viewState.copy(isRemoteCopyLoading = false, remoteCopyError = error.toString())
-                                viewAction = ScanScreenAction.ShowError(error)
-                            }
+                        }
                     }
                 }
             }
@@ -611,7 +782,178 @@ class ScanViewModel(
     }
 
     private val remoteCopyHandler = RemoteCopyHandler()
+    private val backupHandler = BackupHandler()
 
+    private inner class BackupHandler {
+        fun runWithAutoBackup(onReady: () -> Unit) {
+            if (viewState.isDatabaseBackupRunning) return
+            val backup = databaseBackup
+            if (backup == null) {
+                onReady()
+                return
+            }
+            withViewModelScope {
+                backup.isAutomaticBackupDue()
+                    .onSuccess { due ->
+                        if (!due) {
+                            onReady()
+                            return@withViewModelScope
+                        }
+                        viewState = viewState.copy(isDatabaseBackupRunning = true)
+                        backup.ensureAutomaticBackup()
+                            .onSuccess {
+                                viewState = viewState.copy(isDatabaseBackupRunning = false)
+                                onReady()
+                            }
+                            .onError { error ->
+                                viewState = viewState.copy(isDatabaseBackupRunning = false)
+                                viewAction = ScanScreenAction.ShowError(error)
+                            }
+                    }
+                    .onError { error -> viewAction = ScanScreenAction.ShowError(error) }
+            }
+        }
+
+        fun openRestoreDialog() {
+            if (viewState.isScanning || viewState.isDatabaseBackupRunning || viewState.isDatabaseRestoreRunning) return
+            if (!viewState.autoBackupExists && !viewState.manualBackupExists) return
+            viewState = viewState.copy(
+                isBackupRestoreDialogVisible = true,
+                backupRestoreToFirebase = false,
+            )
+        }
+
+        fun selectRestoreType(type: DatabaseBackupType) {
+            val exists = if (type == DatabaseBackupType.Automatic) {
+                viewState.autoBackupExists
+            } else {
+                viewState.manualBackupExists
+            }
+            if (!exists) return
+            viewState = viewState.copy(
+                isBackupRestoreDialogVisible = false,
+                isBackupRestoreConfirmVisible = true,
+                pendingBackupRestore = type,
+            )
+        }
+
+        fun confirmRestore() {
+            val type = viewState.pendingBackupRestore ?: return
+            val backup = databaseBackup ?: return
+            if (viewState.isDatabaseBackupRunning || viewState.isDatabaseRestoreRunning) return
+            val syncToFirebase = viewState.backupRestoreToFirebase
+            viewState = viewState.copy(
+                isBackupRestoreConfirmVisible = false,
+                pendingBackupRestore = null,
+                backupRestoreToFirebase = false,
+                isDatabaseRestoreRunning = true,
+            )
+            withViewModelScope {
+                backup.restoreBackup(type, syncToFirebase)
+                    .onSuccess {
+                        viewState = viewState.copy(isDatabaseRestoreRunning = false)
+                        withViewModelScope { scanRepository.refreshInactiveUsers() }
+                        viewAction = ScanScreenAction.ShowDatabaseRestored
+                    }
+                    .onError { error ->
+                        viewState = viewState.copy(isDatabaseRestoreRunning = false)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
+        }
+
+        fun saveBackupToDownloads() {
+            val backup = databaseBackup ?: return
+            if (viewState.isDatabaseBackupRunning) return
+            viewState = viewState.copy(isDatabaseBackupRunning = true)
+            withViewModelScope {
+                backup.saveBackupToDownloads()
+                    .onSuccess {
+                        viewState = viewState.copy(isDatabaseBackupRunning = false)
+                        viewAction = ScanScreenAction.ShowDatabaseBackupSaved
+                    }
+                    .onError { error ->
+                        viewState = viewState.copy(isDatabaseBackupRunning = false)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
+        }
+
+        fun onFileSelected(path: String) {
+            val backup = databaseBackup ?: return
+            if (viewState.isDatabaseBackupRunning || viewState.isDatabaseRestoreRunning) return
+            val file = File(path)
+            viewState = viewState.copy(isDatabaseBackupRunning = true)
+            withViewModelScope {
+                backup.validateBackupFile(file)
+                    .onSuccess {
+                        viewState = viewState.copy(
+                            isDatabaseBackupRunning = false,
+                            isRestoreFromFileDialogVisible = true,
+                            restoreFromFile = file,
+                            restoreFromFileToFirebase = false,
+                        )
+                    }
+                    .onError { error ->
+                        viewState = viewState.copy(isDatabaseBackupRunning = false)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
+        }
+
+        fun confirmRestoreFromFile() {
+            val file = viewState.restoreFromFile ?: return
+            val backup = databaseBackup ?: return
+            if (viewState.isDatabaseBackupRunning || viewState.isDatabaseRestoreRunning) return
+            val syncToFirebase = viewState.restoreFromFileToFirebase
+            viewState = viewState.copy(
+                isRestoreFromFileDialogVisible = false,
+                isDatabaseRestoreRunning = true,
+            )
+            withViewModelScope {
+                backup.restoreBackupFromFile(file, syncToFirebase)
+                    .onSuccess {
+                        viewState = viewState.copy(
+                            isDatabaseRestoreRunning = false,
+                            restoreFromFile = null,
+                            restoreFromFileToFirebase = false,
+                        )
+                        withViewModelScope { scanRepository.refreshInactiveUsers() }
+                        viewAction = ScanScreenAction.ShowDatabaseRestored
+                    }
+                    .onError { error ->
+                        viewState = viewState.copy(
+                            isDatabaseRestoreRunning = false,
+                            restoreFromFile = null,
+                            restoreFromFileToFirebase = false,
+                        )
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
+        }
+
+        fun createManualBackup() {
+            val backup = databaseBackup ?: return
+            if (viewState.isDatabaseBackupRunning) return
+            viewState = viewState.copy(isDatabaseBackupRunning = true)
+            withViewModelScope {
+                backup.createManualBackup()
+                    .onSuccess { info ->
+                        viewState = viewState.copy(
+                            isDatabaseBackupRunning = false,
+                            manualBackupExists = info.exists,
+                            manualBackupCreatedAt = info.createdAt,
+                            manualBackupRecords = info.recordCount,
+                        )
+                        viewAction = ScanScreenAction.ShowManualBackupCreated(info.recordCount)
+                    }
+                    .onError { error ->
+                        viewState = viewState.copy(isDatabaseBackupRunning = false)
+                        viewAction = ScanScreenAction.ShowError(error)
+                    }
+            }
+        }
+    }
 }
 
 private const val MAX_SESSION_MESSAGES = 200
@@ -619,11 +961,10 @@ private const val MAX_SESSION_MESSAGES = 200
 private fun scanActionFor(
     error: Error,
     maxReads: Int,
-    stopReason: CacheStopReason?,
 ): ScanScreenAction = when (error) {
     is ScanError -> when (error) {
         ScanError.DailyLimitReached -> ScanScreenAction.ShowDailyLimitReached(maxReads)
-        ScanError.ScanStopped -> ScanScreenAction.ShowScanAutoStopped(stopReason)
+        ScanError.ScanStopped -> ScanScreenAction.ShowScanStopped
         ScanError.FirebaseNotInitialized -> ScanScreenAction.FirebaseNotInitialized
         else -> ScanScreenAction.ShowError(error)
     }

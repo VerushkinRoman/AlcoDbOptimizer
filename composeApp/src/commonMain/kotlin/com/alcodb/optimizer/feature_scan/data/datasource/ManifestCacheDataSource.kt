@@ -26,6 +26,7 @@ interface ManifestCacheDataSource {
     suspend fun resetCollectionsToPending(): EmptyResult<Error>
     suspend fun markStaleCalendarsPending(olderThan: Long, limit: Int): EmptyResult<Error>
     suspend fun markAllCalendarsPending(): EmptyResult<Error>
+    suspend fun markAllDocumentsPending(): EmptyResult<Error>
 
     suspend fun counts(): Result<CacheCounts, Error>
 }

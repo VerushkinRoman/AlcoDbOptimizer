@@ -4,6 +4,7 @@ import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.data.datasource.LocalStorageDataSource
 import com.alcodb.optimizer.common.domain.utils.Dispatchers
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
+import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
@@ -17,11 +18,15 @@ import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchResult
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
 import com.alcodb.optimizer.common.domain.utils.getOrNull
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanProgressState
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
+import com.alcodb.optimizer.feature_scan.domain.repository.DEFAULT_MAX_READS
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Фасад фичи сканирования: держит роли и делегирует им вызовы.
@@ -33,10 +38,12 @@ internal class ScanRepositoryImpl(
     localStorageDataSource: LocalStorageDataSource,
     private val cacheRepository: ScanCacheRepository,
     dispatchers: Dispatchers,
-    manifest: ManifestBuilder,
+    private val manifest: ManifestBuilder,
     loader: DocumentLoader,
 ) : ScanRepository {
     private val state = ScanStateStore()
+    private val manifestPruneMutex = Mutex()
+    private var manifestPruned = false
     private val backups = BackupService(
         scanDataSource = scanDataSource,
         firestore = firestoreDataSource,
@@ -78,7 +85,6 @@ internal class ScanRepositoryImpl(
     )
     private val authCleanup = AuthCleanupService(
         scanDataSource = scanDataSource,
-        cache = cacheRepository,
         dispatchers = dispatchers,
         collections = collections,
     )
@@ -103,9 +109,10 @@ internal class ScanRepositoryImpl(
     }
 
     override fun getScanProgress(): Flow<ScanProgressState> = flow {
+        pruneManifestOnce()
         while (true) {
             val progress = cacheRepository.progress().getOrNull()
-            val maxReads = progress?.maxReads?.takeIf { it > 0 } ?: 1000
+            val maxReads = progress?.maxReads?.takeIf { it > 0 } ?: DEFAULT_MAX_READS
             val intent = runner.passIntent
             val stopping = intent == PassControlState.StopRequested
             val pausing = intent == PassControlState.PauseRequested
@@ -114,12 +121,18 @@ internal class ScanRepositoryImpl(
             // Проход активен только в текущем процессе: после перезапуска приложения
             // статус running/manifest в кэше не означает, что сканирование идёт.
             val active = runner.isPassActive
+            val manifestPhase = progress?.isManifestPhase == true
+            val live = state.progress
             emit(
                 ScanProgressState(
                     isScanning = runningInCache && !stopping && !pausing && active,
                     isPaused = !stopping && (progress?.state == CachePassState.Paused || pausing),
-                    isManifestPhase = progress?.isManifestPhase == true,
+                    isManifestPhase = manifestPhase,
                     objectsFound = progress?.objectsFound ?: 0,
+                    calendarsFound = progress?.calendarsTotal ?: 0,
+                    manifestCollectionsProcessed = progress?.collectionsDone ?: 0,
+                    manifestCollectionsTotal = progress?.collectionsTotal ?: 0,
+                    manifestCurrentPath = if (manifestPhase) live.manifestCurrentPath else "",
                     collectionsTotal = progress?.documentsTotal ?: 0,
                     collectionsProcessed = progress?.documentsDone ?: 0,
                     readsUsed = progress?.readsUsed ?: 0,
@@ -135,9 +148,21 @@ internal class ScanRepositoryImpl(
     }
 
     override fun getCacheProgress(): Flow<CacheProgress> = flow {
+        pruneManifestOnce()
         while (true) {
             emit(cacheRepository.progress().getOrNull() ?: CacheProgress())
             delay(1_000)
+        }
+    }
+
+    private suspend fun pruneManifestOnce() {
+        if (manifestPruned) return
+        manifestPruneMutex.withLock {
+            if (manifestPruned) return@withLock
+            when (val pruned = manifest.pruneDeadObjects()) {
+                is Result.Error -> AppLog.log("[Scan] prune dead objects failed: ${pruned.error}")
+                is Result.Success -> manifestPruned = true
+            }
         }
     }
 
@@ -167,6 +192,23 @@ internal class ScanRepositoryImpl(
 
     override suspend fun exportFailedUsers(users: List<InactiveUser>): Result<String, Error> =
         deletion.exportFailedUsers(users)
+
+    override fun getDeletionLog(): Flow<List<String>> = state.deletionLogFlow
+
+    override suspend fun pauseDeletion(): EmptyResult<Error> {
+        deletion.pauseDeletion()
+        return EmptySuccessResult
+    }
+
+    override suspend fun resumeDeletion(): EmptyResult<Error> {
+        deletion.resumeDeletion()
+        return EmptySuccessResult
+    }
+
+    override suspend fun stopDeletion(): EmptyResult<Error> {
+        deletion.stopDeletion()
+        return EmptySuccessResult
+    }
 
     override suspend fun refreshInactiveUsers(): EmptyResult<Error> = runner.refreshInactiveUsers()
 
@@ -205,6 +247,9 @@ internal class ScanRepositoryImpl(
 
     override suspend fun deleteAuthUserByEmail(email: String): EmptyResult<Error> =
         authCleanup.deleteAuthUserByEmail(email)
+
+    override suspend fun deleteAuthUserByIdentifier(id: String): EmptyResult<Error> =
+        authCleanup.deleteAuthUserByIdentifier(id)
 
     override suspend fun searchLostData(
         criteria: LostDataSearchCriteria,

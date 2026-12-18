@@ -5,6 +5,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
+import com.alcodb.optimizer.common.utils.AppLog
 import com.google.auth.oauth2.GoogleCredentials
 import com.google.cloud.firestore.CollectionReference
 import com.google.cloud.firestore.DocumentReference
@@ -14,7 +15,9 @@ import com.google.cloud.firestore.FirestoreOptions
 import com.google.cloud.firestore.SetOptions
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.AuthErrorCode
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import io.grpc.ManagedChannelProvider
 import io.grpc.ManagedChannelRegistry
 import kotlinx.coroutines.Dispatchers
@@ -59,7 +62,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             readCount.set(0)
             EmptySuccessResult
         } catch (e: Exception) {
-            println("[Firestore] Failed to initialize Firebase: ${e.stackTraceToString()}")
+            AppLog.log("[Firestore] Failed to initialize Firebase: ${e.stackTraceToString()}")
             Result.Error(DataError.InitializationError)
         }
     }
@@ -80,7 +83,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 readCount.incrementAndGet()
                 Result.Success(collections)
             } catch (e: Exception) {
-                println("[Firestore] listCollections failed: ${e.message}")
+                AppLog.log("[Firestore] listCollections failed: ${e.message}")
                 Result.Error(mapReadError(e))
             }
         }
@@ -96,7 +99,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 readCount.incrementAndGet()
                 Result.Success(documents)
             } catch (e: Exception) {
-                println("[Firestore] listDocuments('$collectionPath') failed: ${e.message}")
+                AppLog.log("[Firestore] listDocuments('$collectionPath') failed: ${e.message}")
                 Result.Error(mapReadError(e))
             }
         }
@@ -109,7 +112,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 readCount.incrementAndGet()
                 Result.Success(subcollections)
             } catch (e: Exception) {
-                println("[Firestore] listSubcollections('$documentPath') failed: ${e.message}")
+                AppLog.log("[Firestore] listSubcollections('$documentPath') failed: ${e.message}")
                 Result.Error(mapReadError(e))
             }
         }
@@ -136,8 +139,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 EmptySuccessResult
             } catch (_: TimeoutException) {
                 EmptySuccessResult
-            } catch (_: Exception) {
-                Result.Error(DataError.DeleteError)
+            } catch (e: Exception) {
+                AppLog.log("[Firestore] deleteDocument('$path') failed: ${e.stackTraceToString()}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -151,8 +155,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 EmptySuccessResult
             } catch (_: TimeoutException) {
                 EmptySuccessResult
-            } catch (_: Exception) {
-                Result.Error(DataError.DeleteError)
+            } catch (e: Exception) {
+                AppLog.log("[Firestore] deleteField('$path.$field') failed: ${e.stackTraceToString()}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -162,10 +167,20 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
             try {
                 deleteDocumentSubtreeInternal(firestore, firestore.document(path))
                 EmptySuccessResult
-            } catch (_: Exception) {
-                Result.Error(DataError.DeleteError)
+            } catch (e: Exception) {
+                AppLog.log("[Firestore] deleteDocumentSubtree('$path') failed: ${e.stackTraceToString()}")
+                Result.Error(mapReadError(e))
             }
         }
+
+    private fun isUserNotFoundException(error: Throwable): Boolean {
+        if (error is FirebaseAuthException && error.authErrorCode == AuthErrorCode.USER_NOT_FOUND) {
+            return true
+        }
+        val message = error.message.orEmpty()
+        return message.contains("USER_NOT_FOUND") ||
+            message.contains("No user record found", ignoreCase = true)
+    }
 
     private fun mapReadError(error: Exception): Error {
         val message = error.message.orEmpty().uppercase()
@@ -191,15 +206,16 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
     override suspend fun deleteCollectionRecursive(collection: String): EmptyResult<Error> =
         withContext(Dispatchers.IO) {
             if (ServiceCollections.isService(collection)) {
-                println("[Firestore] Refusing to delete service collection: $collection")
+                AppLog.log("[Firestore] Refusing to delete service collection: $collection")
                 return@withContext EmptySuccessResult
             }
             val firestore = db ?: return@withContext Result.Error(DataError.NotInitialized)
             try {
                 deleteCollectionRecursiveInternal(firestore, firestore.collection(collection))
                 EmptySuccessResult
-            } catch (_: Exception) {
-                Result.Error(DataError.DeleteError)
+            } catch (e: Exception) {
+                AppLog.log("[Firestore] deleteCollectionRecursive('$collection') failed: ${e.stackTraceToString()}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -225,14 +241,14 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
         withContext(Dispatchers.IO) {
             try {
                 FirebaseAuth.getInstance().deleteUser(uid)
-                println("[FirebaseAuth] Deleted auth user: $uid")
+                AppLog.log("[FirebaseAuth] Deleted auth user: $uid")
                 EmptySuccessResult
-            } catch (e: Exception) {
-                if (e.message?.contains("USER_NOT_FOUND") == true) {
-                    println("[FirebaseAuth] Auth user $uid already deleted (orphaned collection)")
+            } catch (e: Throwable) {
+                if (isUserNotFoundException(e)) {
+                    AppLog.log("[FirebaseAuth] Auth user $uid already deleted (orphaned collection)")
                     EmptySuccessResult
                 } else {
-                    println("[FirebaseAuth] Failed to delete auth user $uid: ${e.message}")
+                    AppLog.log("[FirebaseAuth] Failed to delete auth user $uid: ${e.stackTraceToString()}")
                     Result.Error(DataError.DeleteError)
                 }
             }
@@ -244,14 +260,14 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 val auth = FirebaseAuth.getInstance()
                 val userRecord = auth.getUserByEmail(email)
                 auth.deleteUser(userRecord.uid)
-                println("[FirebaseAuth] Deleted auth user: $email (uid=${userRecord.uid})")
+                AppLog.log("[FirebaseAuth] Deleted auth user: $email (uid=${userRecord.uid})")
                 EmptySuccessResult
-            } catch (e: Exception) {
-                if (e.message?.contains("USER_NOT_FOUND") == true) {
-                    println("[FirebaseAuth] Auth user $email already deleted (orphaned collection)")
+            } catch (e: Throwable) {
+                if (isUserNotFoundException(e)) {
+                    AppLog.log("[FirebaseAuth] Auth user $email already deleted (orphaned collection)")
                     EmptySuccessResult
                 } else {
-                    println("[FirebaseAuth] Failed to delete auth user $email: ${e.message}")
+                    AppLog.log("[FirebaseAuth] Failed to delete auth user $email: ${e.stackTraceToString()}")
                     Result.Error(DataError.DeleteError)
                 }
             }
@@ -268,7 +284,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                     if (snapshot.exists()) snapshot.data?.keys?.toList() ?: emptyList() else emptyList(),
                 )
             } catch (_: TimeoutException) {
-                println("[Registry] Timeout reading registry emails")
+                AppLog.log("[Registry] Timeout reading registry emails")
                 Result.Success(emptyList())
             } catch (_: Exception) {
                 Result.Error(DataError.ReadError)
@@ -290,7 +306,7 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 }
                 Result.Success(data)
             } catch (_: TimeoutException) {
-                println("[Registry] Timeout reading registry data for $email")
+                AppLog.log("[Registry] Timeout reading registry data for $email")
                 Result.Success(null)
             } catch (_: Exception) {
                 Result.Error(DataError.ReadError)
@@ -324,8 +340,9 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                 EmptySuccessResult
             } catch (_: TimeoutException) {
                 EmptySuccessResult
-            } catch (_: Exception) {
-                Result.Error(DataError.DeleteError)
+            } catch (e: Exception) {
+                AppLog.log("[Firestore] deleteRegistryEmail('$email') failed: ${e.stackTraceToString()}")
+                Result.Error(mapReadError(e))
             }
         }
 
@@ -345,10 +362,34 @@ class FirestoreDataSourceImpl : FirestoreDataSource {
                         break
                     }
                 }
-                println("[FirebaseAuth] Listed auth users: ${users.size}")
+                AppLog.log("[FirebaseAuth] Listed auth users: ${users.size}")
                 Result.Success(users)
             } catch (e: Exception) {
-                println("[FirebaseAuth] Failed to list auth users: ${e.message}")
+                AppLog.log("[FirebaseAuth] Failed to list auth users: ${e.message}")
+                Result.Error(DataError.ReadError)
+            }
+        }
+
+    override suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error> =
+        withContext(Dispatchers.IO) {
+            try {
+                val auth = FirebaseAuth.getInstance()
+                val records = mutableListOf<AuthUserRecord>()
+                var page = auth.listUsers(null)
+                while (true) {
+                    for (user in page.values) {
+                        records += AuthUserRecord(uid = user.uid, email = user.email)
+                    }
+                    if (page.hasNextPage()) {
+                        page = auth.listUsers(page.nextPageToken)
+                    } else {
+                        break
+                    }
+                }
+                AppLog.log("[FirebaseAuth] Listed auth user records: ${records.size}")
+                Result.Success(records)
+            } catch (e: Exception) {
+                AppLog.log("[FirebaseAuth] Failed to list auth user records: ${e.message}")
                 Result.Error(DataError.ReadError)
             }
         }

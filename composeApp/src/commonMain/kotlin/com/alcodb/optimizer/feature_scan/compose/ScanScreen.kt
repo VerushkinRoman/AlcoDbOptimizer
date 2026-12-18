@@ -6,6 +6,7 @@ import alcodboptimizer.composeapp.generated.resources.all_deleted
 import alcodboptimizer.composeapp.generated.resources.auth_check_complete
 import alcodboptimizer.composeapp.generated.resources.daily_limit_reached
 import alcodboptimizer.composeapp.generated.resources.delete_partial
+import alcodboptimizer.composeapp.generated.resources.delete_stopped
 import alcodboptimizer.composeapp.generated.resources.error_firebase_not_initialized
 import alcodboptimizer.composeapp.generated.resources.cache_reset_done
 import alcodboptimizer.composeapp.generated.resources.restore_uid_unknown
@@ -23,7 +24,14 @@ import alcodboptimizer.composeapp.generated.resources.error_firestore_permission
 import alcodboptimizer.composeapp.generated.resources.error_firestore_unavailable
 import alcodboptimizer.composeapp.generated.resources.error_read_failed
 import alcodboptimizer.composeapp.generated.resources.error_delete_failed
+import alcodboptimizer.composeapp.generated.resources.error_user_no_longer_orphaned
 import alcodboptimizer.composeapp.generated.resources.error_save_progress
+import alcodboptimizer.composeapp.generated.resources.error_backup_failed
+import alcodboptimizer.composeapp.generated.resources.database_backup_done
+import alcodboptimizer.composeapp.generated.resources.database_backup_restored
+import alcodboptimizer.composeapp.generated.resources.database_backup_saved
+import alcodboptimizer.composeapp.generated.resources.error_restore_database_failed
+import alcodboptimizer.composeapp.generated.resources.error_sync_restored_database_failed
 import alcodboptimizer.composeapp.generated.resources.error_no_data
 import alcodboptimizer.composeapp.generated.resources.error_daily_limit_plain
 import alcodboptimizer.composeapp.generated.resources.delete_failed_export_error
@@ -40,15 +48,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.alcodb.optimizer.feature_scan.compose.components.ScanScreenContent
-import com.alcodb.optimizer.feature_scan.compose.dialogs.ActualizeDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.CacheResetDialog
-import com.alcodb.optimizer.feature_scan.compose.dialogs.ActualizeRemoveAllConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.AuthCheckDeleteAllConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.FullRefreshDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.RemoteCopyDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.AuthOrphanDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteAllConfirmDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteSelectedDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteFailedDialog
+import com.alcodb.optimizer.feature_scan.compose.dialogs.DeletionLogDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.DeleteSingleConfirmDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.LostSearchDialog
 import com.alcodb.optimizer.feature_scan.compose.dialogs.UidLookupDialog
@@ -63,7 +71,7 @@ import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 
-private fun errorResource(error: Error): StringResource = when (error) {
+internal fun errorResource(error: Error): StringResource = when (error) {
     ScanError.FirebaseNotInitialized, DataError.NotInitialized ->
         Res.string.error_firebase_not_initialized
     ScanError.QuotaExceeded, DataError.QuotaExceeded -> Res.string.error_firestore_quota
@@ -73,9 +81,13 @@ private fun errorResource(error: Error): StringResource = when (error) {
         Res.string.error_firestore_unavailable
     ScanError.FailedToReadDatabase, DataError.ReadError -> Res.string.error_read_failed
     ScanError.FailedToDeleteUser, DataError.DeleteError -> Res.string.error_delete_failed
+    ScanError.UserNoLongerOrphaned -> Res.string.error_user_no_longer_orphaned
     ScanError.FailedToLoadProgress, ScanError.FailedToSaveProgress, DataError.WriteError ->
         Res.string.error_save_progress
     ScanError.FailedToExportUsers -> Res.string.delete_failed_export_error
+    ScanError.FailedToBackupDatabase -> Res.string.error_backup_failed
+    ScanError.FailedToRestoreDatabase -> Res.string.error_restore_database_failed
+    ScanError.FailedToSyncRestoredDatabase -> Res.string.error_sync_restored_database_failed
     ScanError.NoDataAvailable -> Res.string.error_no_data
     ScanError.DailyLimitReached -> Res.string.error_daily_limit_plain
     ScanError.ScanStopped -> Res.string.scan_stopped
@@ -121,6 +133,7 @@ fun ScanScreen(
                 } else {
                     getString(Res.string.all_deleted, currentAction.deleted)
                 }
+                ScanScreenAction.ShowDeletionStopped -> getString(Res.string.delete_stopped)
                 is ScanScreenAction.ShowUserDeleted -> getString(Res.string.user_deleted, currentAction.userId)
                 ScanScreenAction.FirebaseInitFailed -> getString(Res.string.firebase_init_failed)
                 ScanScreenAction.FirebaseNotInitialized ->
@@ -130,6 +143,12 @@ fun ScanScreen(
                 is ScanScreenAction.ShowRestoreUidUnknown ->
                     getString(Res.string.restore_uid_unknown, currentAction.userId)
                 ScanScreenAction.ShowCacheResetDone -> getString(Res.string.cache_reset_done)
+                is ScanScreenAction.ShowManualBackupCreated -> getString(
+                    Res.string.database_backup_done,
+                    currentAction.recordCount,
+                )
+                ScanScreenAction.ShowDatabaseRestored -> getString(Res.string.database_backup_restored)
+                ScanScreenAction.ShowDatabaseBackupSaved -> getString(Res.string.database_backup_saved)
                 is ScanScreenAction.ShowActualizeComplete -> getString(Res.string.actualize_complete, currentAction.removedCount)
                 is ScanScreenAction.ShowAuthCheckComplete -> getString(Res.string.auth_check_complete, currentAction.removedCount)
             }
@@ -142,15 +161,15 @@ fun ScanScreen(
     val onEvent = viewModel::obtainEvent
 
     DeleteAllConfirmDialog(state = state, onEvent = onEvent)
+    DeleteSelectedDialog(state = state, onEvent = onEvent)
     DeleteFailedDialog(state = state, onEvent = onEvent)
+    DeletionLogDialog(state = state, onEvent = onEvent)
     DeleteSingleConfirmDialog(state = state, onEvent = onEvent)
     UserDetailDialog(state = state, onEvent = onEvent)
-    ActualizeDialog(state = state, onEvent = onEvent)
     LostSearchDialog(state = state, onEvent = onEvent)
     UidLookupDialog(state = state, onEvent = onEvent)
     AuthOrphanDialog(state = state, onEvent = onEvent)
     CacheResetDialog(state = state, onEvent = onEvent)
-    ActualizeRemoveAllConfirmDialog(state = state, onEvent = onEvent)
     AuthCheckDeleteAllConfirmDialog(state = state, onEvent = onEvent)
     FullRefreshDialog(state = state, onEvent = onEvent)
     RemoteCopyDialog(state = state, onEvent = onEvent)

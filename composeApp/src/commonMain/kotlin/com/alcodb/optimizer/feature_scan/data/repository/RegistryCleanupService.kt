@@ -6,6 +6,7 @@ import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.getOrNull
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
 import com.alcodb.optimizer.feature_scan.domain.repository.CacheProjectionRepository
@@ -27,20 +28,20 @@ internal class RegistryCleanupService(
     suspend fun findOrphanedRegistryUsers(): Result<Pair<Int, List<OrphanedRegistryUser>>, Error> =
         withContext(dispatchers.io) {
             try {
-                println("[Actualize] Reading collections...")
+                AppLog.log("[Actualize] Reading collections...")
                 val allCollections = when (val fetched = collections.getCollections()) {
                     is Result.Error -> return@withContext Result.Error(ScanError.FailedToReadDatabase)
                     is Result.Success -> fetched.data
                 }
                 val collectionIds = allCollections.toSet()
-                println("[Actualize] Total collections: ${allCollections.size}")
+                AppLog.log("[Actualize] Total collections: ${allCollections.size}")
 
-                println("[Actualize] Reading registry users...")
+                AppLog.log("[Actualize] Reading registry users...")
                 val registryIds = when (val fetched = scanDataSource.getRegistryUserIds()) {
                     is Result.Error -> return@withContext Result.Error(ScanError.FailedToReadDatabase)
                     is Result.Success -> fetched.data
                 }
-                println("[Actualize] Registry users: ${registryIds.size}")
+                AppLog.log("[Actualize] Registry users: ${registryIds.size}")
 
                 val newScheme = when (val loaded = scanDataSource.readNewSchemeIdentifiers()) {
                     is Result.Error -> return@withContext Result.Error(ScanError.FailedToReadDatabase)
@@ -57,13 +58,13 @@ internal class RegistryCleanupService(
                         normalized !in newScheme.emails &&
                         (uid == null || uid !in newScheme.uids)
                 }
-                println("[Actualize] Orphaned (in registry, no collection): ${orphaned.size}")
+                AppLog.log("[Actualize] Orphaned (in registry, no collection): ${orphaned.size}")
 
                 Result.Success(
                     registryIds.size to orphaned.map { OrphanedRegistryUser(email = it) },
                 )
             } catch (e: Exception) {
-                println("[Actualize] Error: ${e.message}")
+                AppLog.log("[Actualize] Error: ${e.message}")
                 Result.Error(ScanError.FailedToReadDatabase)
             }
         }
@@ -71,14 +72,14 @@ internal class RegistryCleanupService(
     suspend fun removeRegistryUser(email: String): EmptyResult<Error> = withContext(dispatchers.io) {
         when (val result = scanDataSource.removeUserFromGlobalRegistry(email)) {
             is Result.Error -> {
-                println("[Actualize] Failed to remove $email: ${result.error}")
+                AppLog.log("[Actualize] Failed to remove $email: ${result.error}")
                 Result.Error(ScanError.FailedToDeleteUser)
             }
             is Result.Success -> {
                 when (val cached = cache.deleteRegistryUser(email)) {
                     is Result.Error -> cached
                     is Result.Success -> {
-                        println("[Actualize] Removed from registry: $email")
+                        AppLog.log("[Actualize] Removed from registry: $email")
                         EmptySuccessResult
                     }
                 }
@@ -99,7 +100,7 @@ internal class RegistryCleanupService(
                 when (val removed = scanDataSource.removeUserFromGlobalRegistry(user.email)) {
                     is Result.Error -> {
                         if (failure == null) failure = removed.error
-                        println("[Actualize] Failed to remove ${user.email}: ${removed.error}")
+                        AppLog.log("[Actualize] Failed to remove ${user.email}: ${removed.error}")
                     }
                     is Result.Success -> {
                         when (val cached = cache.deleteRegistryUser(user.email)) {
@@ -110,10 +111,10 @@ internal class RegistryCleanupService(
                 }
             }
             if (failure != null) return@withContext Result.Error(failure)
-            println("[Actualize] Removed ${users.size} orphaned registry users")
+            AppLog.log("[Actualize] Removed ${users.size} orphaned registry users")
             EmptySuccessResult
         } catch (e: Exception) {
-            println("[Actualize] removeAllOrphanedRegistryUsers ERROR: ${e.message}")
+            AppLog.log("[Actualize] removeAllOrphanedRegistryUsers ERROR: ${e.message}")
             Result.Error(ScanError.FailedToDeleteUser)
         }
     }

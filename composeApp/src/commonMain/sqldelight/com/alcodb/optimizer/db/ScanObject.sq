@@ -64,6 +64,14 @@ SELECT COUNT(*) FROM scan_object WHERE kind = 'document';
 countObjects:
 SELECT COUNT(*) FROM scan_object;
 
+countCollections:
+SELECT COUNT(*) FROM scan_object WHERE kind = 'collection';
+
+countCollectionsByStatus:
+SELECT status, COUNT(*) AS count FROM scan_object
+WHERE kind = 'collection'
+GROUP BY status;
+
 allObjectPaths:
 SELECT path FROM scan_object;
 
@@ -101,3 +109,8 @@ markAllCalendarsPending:
 UPDATE scan_object
 SET status = 'pending', attempts = 0, last_error = NULL
 WHERE kind = 'document' AND name = 'Dates';
+
+markAllDocumentsPending:
+UPDATE scan_object
+SET status = 'pending', attempts = 0, last_error = NULL
+WHERE kind = 'document';

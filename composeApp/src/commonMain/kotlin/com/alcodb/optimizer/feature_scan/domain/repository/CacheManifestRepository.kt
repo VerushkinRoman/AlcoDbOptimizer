@@ -26,6 +26,7 @@ interface CacheManifestRepository {
     suspend fun markAllCalendarsPending(): EmptyResult<Error>
 
     suspend fun allObjectPaths(): Result<List<String>, Error>
+    suspend fun deleteObjects(paths: List<String>): EmptyResult<Error>
     suspend fun purgePhantomObjects(): Result<Int, Error>
     suspend fun counts(): Result<CacheCounts, Error>
 }

@@ -6,6 +6,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptyResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.db.Logical_user
 import com.alcodb.optimizer.db.OptimizerDatabase
 import com.alcodb.optimizer.db.Scan_object
@@ -171,6 +172,10 @@ internal class ScanCacheDataSourceImpl(
         database.scanObjectQueries.markAllCalendarsPending()
     }
 
+    override suspend fun markAllDocumentsPending(): EmptyResult<Error> = write {
+        database.scanObjectQueries.markAllDocumentsPending()
+    }
+
     override suspend fun counts(): Result<CacheCounts, Error> = read {
         val documents = database.scanObjectQueries.countDocuments().executeAsOne().toInt()
         val documentStatuses = database.scanObjectQueries.countByStatus()
@@ -181,6 +186,10 @@ internal class ScanCacheDataSourceImpl(
             .executeAsList()
             .associate { it.status to it.count.toInt() }
         val objects = database.scanObjectQueries.countObjects().executeAsOne().toInt()
+        val collections = database.scanObjectQueries.countCollections().executeAsOne().toInt()
+        val collectionStatuses = database.scanObjectQueries.countCollectionsByStatus()
+            .executeAsList()
+            .associate { it.status to it.count.toInt() }
         CacheCounts(
             documentsTotal = documents,
             documentsDone = documentStatuses[STATUS_DONE] ?: 0,
@@ -188,6 +197,8 @@ internal class ScanCacheDataSourceImpl(
             calendarsTotal = calendars,
             calendarsDone = calendarStatuses[STATUS_DONE] ?: 0,
             objectsTotal = objects,
+            collectionsTotal = collections,
+            collectionsDone = collectionStatuses[STATUS_DONE] ?: 0,
         )
     }
 
@@ -415,7 +426,7 @@ internal class ScanCacheDataSourceImpl(
             try {
                 Result.Success(block())
             } catch (e: Exception) {
-                println("[Cache] read failed: ${e.message}")
+                AppLog.log("[Cache] read failed: ${e.message}")
                 Result.Error(DataError.ReadError)
             }
         }
@@ -427,7 +438,7 @@ internal class ScanCacheDataSourceImpl(
                 block()
                 EmptySuccessResult
             } catch (e: Exception) {
-                println("[Cache] write failed: ${e.message}")
+                AppLog.log("[Cache] write failed: ${e.message}")
                 Result.Error(DataError.WriteError)
             }
         }

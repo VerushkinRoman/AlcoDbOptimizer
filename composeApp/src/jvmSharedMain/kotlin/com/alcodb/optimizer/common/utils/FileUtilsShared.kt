@@ -8,7 +8,7 @@ fun writeToFileImpl(path: String, content: String) {
         file.parentFile?.mkdirs()
         file.writeText(content)
     } catch (e: Exception) {
-        println("[FileUtils] writeToFile error: ${e.message}")
+        AppLog.log("[FileUtils] writeToFile error: ${e.message}")
     }
 }
 
@@ -17,7 +17,7 @@ fun readFromFileImpl(path: String): String? {
         val file = File(path)
         if (file.exists()) file.readText() else null
     } catch (e: Exception) {
-        println("[FileUtils] readFromFile error: ${e.message}")
+        AppLog.log("[FileUtils] readFromFile error: ${e.message}")
         null
     }
 }

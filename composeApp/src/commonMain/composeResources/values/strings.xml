@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AlcoDbOptimizer</string>
+    <string name="app_name">Alco Calendar - Service</string>
 
     <string name="start_scan">Start Scan</string>
     <string name="start_over">Start Over</string>
@@ -11,12 +11,14 @@
     <string name="paused">Paused</string>
     <string name="scanning">Scanning...</string>
     <string name="manifest_phase_format">Scanning structure: %1$d found</string>
+    <string name="manifest_progress_format">Collections: %1$d of %2$d</string>
+    <string name="manifest_current_path_format">Now: %1$s</string>
+    <string name="manifest_stats_format">Objects: %1$d · calendars: %2$d</string>
 
     <string name="collections_format">Calendars: %1$d/%2$d</string>
     <string name="reads_format">Reads used: %1$d/%2$d (daily limit)</string>
     <string name="read_limit_label">Read limit:</string>
 
-    <string name="press_start_scan">Press 'Start Scan' to find inactive users</string>
     <string name="scanning_database">Scanning database...</string>
     <string name="no_inactive_users">No inactive users found</string>
 
@@ -24,13 +26,20 @@
 
     <string name="delete_all_title">Delete All Inactive Users</string>
     <string name="delete_all_message">Are you sure you want to delete %1$d inactive users? A backup will be created before deletion.</string>
-    <string name="delete_all">Delete All</string>
+    <string name="delete_selected">Delete Selected</string>
+    <string name="delete_all">Delete All Inactive</string>
     <string name="delete_failed_title">Could not delete: %1$d</string>
     <string name="delete_failed_message">These users remain in the list. You can retry deletion.</string>
     <string name="delete_failed_retry">Retry</string>
     <string name="delete_failed_export">Export list</string>
     <string name="delete_failed_exported">List saved to: %1$s</string>
     <string name="delete_failed_export_error">Could not save the file.</string>
+    <string name="delete_stopped">Deletion stopped.</string>
+    <string name="show_log">Show log</string>
+    <string name="delete_log_title">Deletion log</string>
+    <string name="delete_log_copy_all">Copy all</string>
+    <string name="delete_log_empty">No log records yet</string>
+    <string name="restore_file_picker_title">Select a backup file</string>
     <string name="cancel">Cancel</string>
 
     <string name="delete_user_title">Delete User</string>
@@ -51,6 +60,7 @@
     <string name="error_firestore_unavailable">Firestore: service unavailable. Check your internet connection.</string>
     <string name="error_read_failed">Failed to read data from Firestore.</string>
     <string name="error_delete_failed">Failed to delete data.</string>
+    <string name="error_user_no_longer_orphaned">User is no longer orphaned: data found.</string>
     <string name="error_save_progress">Failed to save progress.</string>
     <string name="error_no_data">No data for this operation.</string>
     <string name="error_daily_limit_plain">Daily read limit reached.</string>
@@ -89,7 +99,7 @@
     <string name="restore_drink_days">Drink days: %1$d</string>
     <string name="restore_last_drink">Last drink: %1$s</string>
     <string name="restoring">Restoring...</string>
-    <string name="actualize">Actualize</string>
+    <string name="actualize">UID check</string>
     <string name="actualize_title">Actualize User Registry</string>
     <string name="actualize_hint">Filter by email...</string>
     <string name="actualize_description">Users in registry but without a database collection:</string>
@@ -206,6 +216,40 @@
     <string name="card_deletion_title">Deletion</string>
     <string name="card_remote_title">Remote data</string>
     <string name="card_search_title">Search</string>
-    <string name="card_limit_title">Read limit</string>
-    <string name="card_progress_title">Scan progress</string>
+    <string name="card_limit_title">Counter</string>
+    <string name="database_backup_title">Backup</string>
+    <string name="database_backup_button">Create database backup</string>
+    <string name="database_backup_save_button">Save backup to file</string>
+    <string name="database_backup_restore_from_file_button">Restore backup from file</string>
+    <string name="database_backup_restore_from_file_title">Restore from file</string>
+    <string name="database_backup_restore_from_file_name">File: %1$s</string>
+    <string name="database_backup_restore_from_file_continue">Continue?</string>
+    <string name="database_backup_saved">Database backup saved to Downloads</string>
+    <string name="database_backup_running">Creating backup...</string>
+    <string name="database_backup_never">Manual backup has not been created yet</string>
+    <string name="database_backup_auto_info">Automatic backup: %1$d records, %2$s</string>
+    <string name="database_backup_auto_never">Automatic backup has not been created yet</string>
+    <string name="database_backup_info">Manual backup: %1$d records, %2$s</string>
+    <string name="database_backup_done">Database backup created: %1$d records</string>
+    <string name="database_backup_restore_button">Restore database</string>
+    <string name="restore_user_button">Restore user</string>
+    <string name="database_backup_restore_title">Restore from backup?</string>
+    <string name="database_backup_restore_auto">Auto</string>
+    <string name="database_backup_restore_manual">Manual</string>
+    <string name="database_backup_restore_confirm_title">Restore database?</string>
+    <string name="database_backup_restore_confirm_auto">Local database will be replaced with the automatic backup from %1$s. Current data will be lost.</string>
+    <string name="database_backup_restore_confirm_manual">Local database will be replaced with the manual backup from %1$s. Current data will be lost.</string>
+    <string name="database_backup_restore_confirm">Restore</string>
+    <string name="database_backup_restore_firebase">Firebase</string>
+    <string name="backup_restore_confirm_title">Confirmation</string>
+    <string name="backup_restore_confirm_local">Selected restore from backup locally only. Continue?</string>
+    <string name="backup_restore_confirm_firebase">Selected restore from backup locally + Firebase. Continue?</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="database_backup_restored">Local database restored from backup</string>
+    <string name="database_restore_running">Restoring database...</string>
+    <string name="error_backup_failed">Failed to create database backup.</string>
+    <string name="error_restore_database_failed">Failed to restore database from backup.</string>
+    <string name="error_sync_restored_database_failed">Database restored locally, but failed to write calendars to Firebase.</string>
+    <string name="loading">Loading...</string>
 </resources>

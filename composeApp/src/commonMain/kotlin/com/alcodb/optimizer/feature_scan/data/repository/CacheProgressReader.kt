@@ -42,6 +42,8 @@ internal class CacheProgressReader(
                 usersCount = users.size,
                 dayRecordsCount = days,
                 objectsFound = counts.objectsTotal,
+                collectionsTotal = counts.collectionsTotal,
+                collectionsDone = counts.collectionsDone,
                 readsUsed = pass?.readsUsed ?: 0,
                 maxReads = pass?.maxReads ?: 0,
                 lastFullPassAt = if (state == CachePassState.Complete) {

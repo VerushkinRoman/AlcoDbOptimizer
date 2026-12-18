@@ -1,5 +1,6 @@
 package com.alcodb.optimizer.feature_scan.data.repository
 
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanProgressState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,10 +17,16 @@ internal class ScanStateStore {
     private val _progress = MutableStateFlow(ScanProgressState())
     private val _inactiveUsers = MutableStateFlow<List<InactiveUser>>(emptyList())
     private val _deletionProgress = MutableStateFlow(0 to 0)
+    private val _deletionLog = MutableStateFlow<List<String>>(emptyList())
+
+    init {
+        AppLog.addListener { line -> appendLine(line) }
+    }
 
     val progressFlow = _progress.asStateFlow()
     val inactiveUsersFlow = _inactiveUsers.asStateFlow()
     val deletionProgressFlow = _deletionProgress.asStateFlow()
+    val deletionLogFlow = _deletionLog.asStateFlow()
 
     var progress: ScanProgressState
         get() = _progress.value
@@ -38,4 +45,16 @@ internal class ScanStateStore {
         set(value) {
             _deletionProgress.value = value
         }
+
+    fun appendDeletionLog(line: String) {
+        AppLog.log(line)
+    }
+
+    private fun appendLine(line: String) {
+        _deletionLog.value = (_deletionLog.value + line).takeLast(MAX_DELETION_LOG_LINES)
+    }
+
+    private companion object {
+        const val MAX_DELETION_LOG_LINES = 500
+    }
 }

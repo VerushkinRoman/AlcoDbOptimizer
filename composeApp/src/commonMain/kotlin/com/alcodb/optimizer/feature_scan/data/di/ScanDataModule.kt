@@ -5,14 +5,17 @@ import com.alcodb.optimizer.feature_scan.data.datasource.ScanCacheDataSource
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanCacheDataSourceImpl
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSourceImpl
+import com.alcodb.optimizer.feature_scan.data.repository.DatabaseBackupService
 import com.alcodb.optimizer.feature_scan.data.repository.DocumentLoader
 import com.alcodb.optimizer.feature_scan.data.repository.ManifestBuilder
 import com.alcodb.optimizer.feature_scan.data.repository.ScanCacheRepositoryImpl
 import com.alcodb.optimizer.feature_scan.data.repository.ScanRepositoryImpl
+import com.alcodb.optimizer.feature_scan.domain.repository.LocalDatabaseBackupRepository
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanRepository
 import org.kodein.di.DI
 import org.kodein.di.bindProvider
+import org.kodein.di.bindSingleton
 import org.kodein.di.instance
 
 val scanDataModule = DI.Module("ScanDataModule") {
@@ -48,6 +51,17 @@ val scanDataModule = DI.Module("ScanDataModule") {
             firestore = instance(),
             cache = instance(),
             dispatchers = instance(),
+        )
+    }
+
+    bindSingleton<LocalDatabaseBackupRepository> {
+        DatabaseBackupService(
+            driver = instance(),
+            settings = instance(),
+            configuration = instance(),
+            cache = instance(),
+            dispatchers = instance(),
+            firestore = instance(),
         )
     }
 

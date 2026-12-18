@@ -44,8 +44,15 @@ class InactiveUserDetectorTest {
     }
 
     @Test
+    fun anonymousUserAtThresholdIsActive() {
+        val dates = mapOf("day" to DataDayData(date = daysAgo(365), drinkType = "beer"))
+
+        assertNull(detector.detect("anonymous-id", dates, isAnonymous = true))
+    }
+
+    @Test
     fun anonymousUserBeyondThresholdIsInactive() {
-        val lastDrink = daysAgo(200)
+        val lastDrink = daysAgo(366)
         val dates = mapOf("day" to DataDayData(date = lastDrink, drinkType = "beer"))
 
         val user = detector.detect("anonymous-id", dates, isAnonymous = true)
@@ -54,6 +61,13 @@ class InactiveUserDetectorTest {
         assertEquals(lastDrink, user.lastDrinkDate)
         assertEquals(1, user.totalDays)
         assertEquals(1, user.drinkDays)
+    }
+
+    @Test
+    fun anonymousUserOldThresholdIsActive() {
+        val dates = mapOf("day" to DataDayData(date = daysAgo(200), drinkType = "beer"))
+
+        assertNull(detector.detect("anonymous-id", dates, isAnonymous = true))
     }
 
     @Test

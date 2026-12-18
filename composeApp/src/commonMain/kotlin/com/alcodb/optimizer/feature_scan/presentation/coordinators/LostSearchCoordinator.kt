@@ -15,6 +15,9 @@ import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
 import com.alcodb.optimizer.feature_scan.presentation.models.canRunLostSearch
 import kotlinx.datetime.LocalDate
 
+/** Максимальный допуск дней для даты поиска потерянных данных. */
+const val MAX_DAY_TOLERANCE = 365
+
 /**
  * Состояние диалога поиска потерянных данных и запуск самого поиска.
  */
@@ -99,7 +102,7 @@ internal class LostSearchCoordinator(
     fun dayToleranceChanged(state: ScanScreenState, date: LocalDate, tolerance: Int): ScanScreenState =
         state.copy(
             lostSearchExpectedDays = state.lostSearchExpectedDays.map { day ->
-                if (day.date == date) day.copy(dayTolerance = tolerance.coerceIn(0, 365)) else day
+                if (day.date == date) day.copy(dayTolerance = tolerance.coerceIn(0, MAX_DAY_TOLERANCE)) else day
             },
         )
 

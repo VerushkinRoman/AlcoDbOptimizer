@@ -7,6 +7,7 @@ import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.getOrNull
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.common.utils.getBackupDir
 import com.alcodb.optimizer.common.utils.writeToFile
 import com.alcodb.optimizer.feature_scan.data.datasource.ScanDataSource
@@ -79,10 +80,10 @@ internal class BackupService(
                 ),
             ),
         )
-        println("[Backup] Snapshot for ${user.id}: ${days.size} days, ${documents.size} documents")
+        AppLog.log("[Backup] Snapshot for ${user.id}: ${days.size} days, ${documents.size} documents")
         EmptySuccessResult
     } catch (e: Exception) {
-        println("[Backup] writeUser ERROR for ${user.id}: ${e.message}")
+        AppLog.log("[Backup] writeUser ERROR for ${user.id}: ${e.message}")
         Result.Error(ScanError.FailedToDeleteUser)
     }
 
@@ -145,7 +146,7 @@ internal class BackupService(
             val snapshot = entry.snapshot
             if (snapshot != null) restoreSnapshot(snapshot) else restoreLegacy(entry.user)
         } catch (e: Exception) {
-            println("[Restore] Failed to restore ${entry.user.id}: ${e.message}")
+            AppLog.log("[Restore] Failed to restore ${entry.user.id}: ${e.message}")
             Result.Error(ScanError.FailedToDeleteUser)
         }
     }
@@ -163,11 +164,11 @@ internal class BackupService(
             val root = if (snapshot.isAnonymous) "anonymous_user" else "users"
             targets += "$root/${snapshot.uid}/data" to "Dates"
         } else {
-            println("[Restore] uid unknown for ${snapshot.user.id}, restoring legacy path only")
+            AppLog.log("[Restore] uid unknown for ${snapshot.user.id}, restoring legacy path only")
         }
         if (!snapshot.email.isNullOrBlank()) targets += snapshot.email to "Dates"
         if (targets.isEmpty()) {
-            println("[Restore] No target path for ${snapshot.user.id}")
+            AppLog.log("[Restore] No target path for ${snapshot.user.id}")
             return Result.Error(ScanError.FailedToDeleteUser)
         }
 
@@ -224,9 +225,9 @@ internal class BackupService(
         }
 
         if (snapshot.uid.isNullOrBlank()) {
-            println("[Restore] Warning: restored ${snapshot.user.id} without uid")
+            AppLog.log("[Restore] Warning: restored ${snapshot.user.id} without uid")
         }
-        println("[Restore] Restored snapshot for ${snapshot.user.id}: ${datesData.size} entries")
+        AppLog.log("[Restore] Restored snapshot for ${snapshot.user.id}: ${datesData.size} entries")
         return EmptySuccessResult
     }
 
@@ -236,7 +237,7 @@ internal class BackupService(
         if (datesResult is Result.Error) return Result.Error(ScanError.FailedToDeleteUser)
         val datesPayload = buildDatesPayload(datesData)
         saveCachedDates("${user.id}/Dates", datesPayload)
-        println("[Restore] Restored dates for ${user.id}: ${datesData.size} entries")
+        AppLog.log("[Restore] Restored dates for ${user.id}: ${datesData.size} entries")
 
         val regData = user.registryData
         if (regData != null) {
@@ -259,7 +260,7 @@ internal class BackupService(
                     donations = regData.donations,
                 ),
             )
-            println("[Restore] Restored registry data for ${regData.email}")
+            AppLog.log("[Restore] Restored registry data for ${regData.email}")
         }
         return EmptySuccessResult
     }

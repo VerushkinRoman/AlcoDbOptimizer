@@ -1,7 +1,9 @@
 package com.alcodb.optimizer.feature_scan.data.datasource
 
+import com.alcodb.optimizer.common.data.datasource.AuthUserRecord
 import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.data.datasource.ServiceCollections
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.common.data.models.CalendarData
 import com.alcodb.optimizer.common.data.models.DataDayData
 import com.alcodb.optimizer.common.domain.utils.EmptyResult
@@ -27,7 +29,7 @@ class ScanDataSourceImpl(
 
     override suspend fun deleteUserCollection(userId: String): EmptyResult<Error> {
         if (ServiceCollections.isService(userId)) {
-            println("[Scan] Refusing to delete service collection: $userId")
+            AppLog.log("[Scan] Refusing to delete service collection: $userId")
             return EmptySuccessResult
         }
         return firestoreDataSource.deleteCollectionRecursive(userId)
@@ -60,6 +62,9 @@ class ScanDataSourceImpl(
 
     override suspend fun listAllAuthUsers(): Result<List<String>, Error> =
         firestoreDataSource.listAllAuthUsers()
+
+    override suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error> =
+        firestoreDataSource.listAllAuthUserRecords()
 
     override fun getReadCount(): Long = firestoreDataSource.getReadCount()
 

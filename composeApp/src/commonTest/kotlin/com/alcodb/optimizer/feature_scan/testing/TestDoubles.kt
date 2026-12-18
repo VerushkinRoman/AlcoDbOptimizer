@@ -1,5 +1,6 @@
 package com.alcodb.optimizer.feature_scan.testing
 
+import com.alcodb.optimizer.common.data.datasource.AuthUserRecord
 import com.alcodb.optimizer.common.data.datasource.FirestoreDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreDocumentDataSource
 import com.alcodb.optimizer.common.data.datasource.FirestoreFieldDataSource
@@ -215,12 +216,23 @@ internal class TestScanCache : ScanCacheRepository {
     override suspend fun allObjectPaths(): Result<List<String>, Error> =
         allObjectPathsError?.let { Result.Error(it) } ?: Result.Success(manifest.map { it.path })
 
+    override suspend fun deleteObjects(paths: List<String>): EmptyResult<Error> {
+        val removed = paths.toSet()
+        manifest.removeAll { it.path in removed }
+        pending.removeAll { it.path in removed }
+        failed.removeAll { it.path in removed }
+        done.removeAll(removed)
+        return EmptySuccessResult
+    }
+
     override suspend fun resetCollectionsToPending(): EmptyResult<Error> = EmptySuccessResult
 
     override suspend fun markStaleCalendarsPending(olderThan: Long, limit: Int): EmptyResult<Error> =
         EmptySuccessResult
 
     override suspend fun markAllCalendarsPending(): EmptyResult<Error> = EmptySuccessResult
+
+    override suspend fun markAllDocumentsPending(): EmptyResult<Error> = EmptySuccessResult
 
     override suspend fun counts(): Result<CacheCounts, Error> = Result.Success(
         CacheCounts(
@@ -326,6 +338,7 @@ internal class TestFirestoreDataSource(
     override suspend fun deleteAuthUser(uid: String): EmptyResult<Error> = EmptySuccessResult
     override suspend fun deleteAuthUserByEmail(email: String): EmptyResult<Error> = EmptySuccessResult
     override suspend fun listAllAuthUsers(): Result<List<String>, Error> = Result.Success(emptyList())
+    override suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error> = Result.Success(emptyList())
     override suspend fun getRegistryEmails(): Result<List<String>, Error> = Result.Success(emptyList())
     override suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error> = Result.Success(null)
     override suspend fun setRegistryUserData(email: String, data: Map<String, Any?>): EmptyResult<Error> =
@@ -363,6 +376,7 @@ internal class TestScanDataSource : ScanDataSource {
     var registryIds: List<String> = emptyList()
     var authEmails: List<String> = emptyList()
     var collectionDocuments: Map<String, List<String>> = emptyMap()
+    var registryUserData: Map<String, Map<String, Any>?> = emptyMap()
 
     override suspend fun getAllCollections(): Result<List<String>, Error> = Result.Success(collections)
     override suspend fun listCollectionDocumentIds(collection: String): Result<List<String>, Error> =
@@ -385,7 +399,10 @@ internal class TestScanDataSource : ScanDataSource {
         return EmptySuccessResult
     }
     override suspend fun getRegistryUserIds(): Result<List<String>, Error> = Result.Success(registryIds)
-    override suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error> = Result.Success(null)
+    override suspend fun getRegistryUserData(email: String): Result<Map<String, Any>?, Error> =
+        Result.Success(registryUserData[email])
     override suspend fun listAllAuthUsers(): Result<List<String>, Error> = Result.Success(authEmails)
+    override suspend fun listAllAuthUserRecords(): Result<List<AuthUserRecord>, Error> =
+        Result.Success(authEmails.map { AuthUserRecord(uid = it, email = it) })
     override fun getReadCount(): Long = 0
 }

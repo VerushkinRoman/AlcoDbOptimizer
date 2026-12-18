@@ -5,4 +5,5 @@ import com.alcodb.optimizer.common.domain.utils.Error
 
 interface CacheResetRepository {
     suspend fun resetCache(): EmptyResult<Error>
+    suspend fun markAllDocumentsPending(): EmptyResult<Error>
 }

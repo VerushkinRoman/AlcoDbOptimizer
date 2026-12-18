@@ -5,6 +5,7 @@ import com.alcodb.optimizer.common.domain.utils.Dispatchers
 import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.getOrNull
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.domain.models.FoundCollection
 import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchCriteria
 import com.alcodb.optimizer.feature_scan.domain.models.LostDataSearchResult
@@ -64,8 +65,8 @@ internal class LostDataSearchService(
                 ),
             )
         } catch (e: Exception) {
-            println("[LostSearch] FATAL ERROR: ${e.message}")
-            e.printStackTrace()
+            AppLog.log("[LostSearch] FATAL ERROR: ${e.message}")
+            AppLog.log(e.stackTraceToString())
             Result.Error(ScanError.FailedToReadDatabase)
         }
     }

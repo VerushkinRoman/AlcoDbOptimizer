@@ -1,6 +1,7 @@
 package com.alcodb.optimizer.feature_scan.presentation.models
 
 import com.alcodb.optimizer.feature_scan.domain.models.BackupEntry
+import com.alcodb.optimizer.feature_scan.domain.models.DatabaseBackupType
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDrinkType
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
 import com.alcodb.optimizer.feature_scan.domain.models.OrphanedRegistryUser
@@ -22,11 +23,18 @@ sealed interface ScanScreenEvent {
     data object OnPauseScan : ScanScreenEvent
     data object OnResumeScan : ScanScreenEvent
     data object OnDeleteAllClick : ScanScreenEvent
+    data object OnDeleteSelectedClick : ScanScreenEvent
+    data object OnDeleteSelectedDismiss : ScanScreenEvent
     data object OnDeleteAllConfirm : ScanScreenEvent
     data object OnDeleteAllDismiss : ScanScreenEvent
     data object OnDeleteFailedDismiss : ScanScreenEvent
     data object OnDeleteFailedRetry : ScanScreenEvent
     data object OnDeleteFailedExport : ScanScreenEvent
+    data object OnDeletePause : ScanScreenEvent
+    data object OnDeleteResume : ScanScreenEvent
+    data object OnDeleteStop : ScanScreenEvent
+    data object OnDeletionLogClick : ScanScreenEvent
+    data object OnDeletionLogDismiss : ScanScreenEvent
     data class OnUserClick(val user: InactiveUser) : ScanScreenEvent
     data object OnUserDetailDismiss : ScanScreenEvent
     data object OnUserDetailToggleAllDates : ScanScreenEvent
@@ -36,6 +44,19 @@ sealed interface ScanScreenEvent {
     data class OnReadLimitChanged(val limit: Int) : ScanScreenEvent
     data object OnResetCounter : ScanScreenEvent
     data object OnResetAll : ScanScreenEvent
+    data object OnManualBackupClick : ScanScreenEvent
+    data object OnSaveBackupToDownloadsClick : ScanScreenEvent
+    data object OnBackupRestoreClick : ScanScreenEvent
+    data object OnBackupRestoreDismiss : ScanScreenEvent
+    data class OnBackupRestoreSelect(val type: DatabaseBackupType) : ScanScreenEvent
+    data object OnBackupRestoreConfirm : ScanScreenEvent
+    data object OnBackupRestoreConfirmDismiss : ScanScreenEvent
+    data class OnBackupRestoreFirebaseToggle(val enabled: Boolean) : ScanScreenEvent
+    data class OnRestoreFromFileSelected(val path: String) : ScanScreenEvent
+    data object OnRestoreFromFileDismiss : ScanScreenEvent
+    data class OnRestoreFromFileFirebaseToggle(val enabled: Boolean) : ScanScreenEvent
+    data object OnRestoreFromFileConfirm : ScanScreenEvent
+    data object OnRestoreFromFileConfirmDismiss : ScanScreenEvent
     data object OnRestoreClick : ScanScreenEvent
     data object OnRestoreDismiss : ScanScreenEvent
     data class OnRestoreFilterChanged(val filter: String) : ScanScreenEvent

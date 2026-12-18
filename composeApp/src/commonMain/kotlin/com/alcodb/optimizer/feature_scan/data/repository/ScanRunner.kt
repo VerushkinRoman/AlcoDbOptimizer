@@ -9,6 +9,7 @@ import com.alcodb.optimizer.common.domain.utils.Error
 import com.alcodb.optimizer.common.domain.utils.EmptySuccessResult
 import com.alcodb.optimizer.common.domain.utils.Result
 import com.alcodb.optimizer.common.domain.utils.getOrNull
+import com.alcodb.optimizer.common.utils.AppLog
 import com.alcodb.optimizer.feature_scan.domain.models.CachePassState
 import com.alcodb.optimizer.feature_scan.domain.models.CacheStopReason
 import com.alcodb.optimizer.feature_scan.domain.repository.ScanCacheRepository
@@ -113,18 +114,27 @@ internal class ScanRunner(
                         )
                     ) {
                         is Result.Error -> {
-                            println("[Scan] open pass failed: ${opened.error}")
+                            AppLog.log("[Scan] open pass failed: ${opened.error}")
                             passActive = false
                             return@withContext Result.Error(opened.error.toScanError())
                         }
                         is Result.Success -> Unit
                     }
-                    // Новый проход: перечитать манифест и сверить кэш с базой.
+                    // Новый проход: перечитать манифест, обновить структуру и заново
+                    // прочитать все документы, чтобы освежить данные в кэше.
                     when (val reset = cache.resetCollectionsToPending()) {
                         is Result.Error -> {
-                            println("[Scan] reset collections failed: ${reset.error}")
+                            AppLog.log("[Scan] reset collections failed: ${reset.error}")
                             passActive = false
                             return@withContext Result.Error(reset.error.toScanError())
+                        }
+                        is Result.Success -> Unit
+                    }
+                    when (val resetDocs = cache.markAllDocumentsPending()) {
+                        is Result.Error -> {
+                            AppLog.log("[Scan] reset documents failed: ${resetDocs.error}")
+                            passActive = false
+                            return@withContext Result.Error(resetDocs.error.toScanError())
                         }
                         is Result.Success -> Unit
                     }
@@ -135,8 +145,12 @@ internal class ScanRunner(
                 }
 
                 when (val purged = cache.purgePhantomObjects()) {
-                    is Result.Error -> println("[Scan] purge phantoms failed: ${purged.error}")
-                    is Result.Success -> if (purged.data > 0) println("[Scan] purged phantoms: ${purged.data}")
+                    is Result.Error -> AppLog.log("[Scan] purge phantoms failed: ${purged.error}")
+                    is Result.Success -> if (purged.data > 0) AppLog.log("[Scan] purged phantoms: ${purged.data}")
+                }
+                when (val pruned = manifest.pruneDeadObjects()) {
+                    is Result.Error -> AppLog.log("[Scan] prune dead objects failed: ${pruned.error}")
+                    is Result.Success -> Unit
                 }
 
                 val current = cache.currentPass().getOrNull()
@@ -146,10 +160,24 @@ internal class ScanRunner(
                         readsUsed = readsToday,
                         maxReads = effectiveMaxReads,
                         isComplete = false,
+                        isManifestPhase = true,
+                        manifestCurrentPath = "",
+                        manifestCollectionsProcessed = 0,
+                        manifestCollectionsTotal = 0,
                     )
-                    when (val walked = manifest.walk(control, reads)) {
+                    val onManifestProgress: suspend (ManifestWalkProgress) -> Unit = { progress ->
+                        state.progress = state.progress.copy(
+                            isManifestPhase = true,
+                            manifestCurrentPath = progress.currentPath,
+                            manifestCollectionsProcessed = progress.collectionsProcessed,
+                            manifestCollectionsTotal = progress.collectionsTotal,
+                            objectsFound = progress.objectsFound,
+                            calendarsFound = progress.calendarsFound,
+                        )
+                    }
+                    when (val walked = manifest.walk(control, reads, onManifestProgress)) {
                         is Result.Error -> {
-                            println("[Scan] manifest walk failed: ${walked.error}")
+                            AppLog.log("[Scan] manifest walk failed: ${walked.error}")
                             passActive = false
                             state.progress = state.progress.copy(isScanning = false)
                             return@withContext Result.Error(walked.error.toScanError())
@@ -197,7 +225,7 @@ internal class ScanRunner(
                         val counts = countsOrNull()
                         val doneCalendars = counts?.calendarsDone ?: 0
                         val limit = if (staleLimit > 0) staleLimit else (doneCalendars / 10).coerceAtLeast(1)
-                        val threshold = Clock.System.now().toEpochMilliseconds() - 7L * 24 * 60 * 60 * 1000
+                        val threshold = Clock.System.now().toEpochMilliseconds() - STALE_CALENDAR_THRESHOLD_MS
                         cache.markStaleCalendarsPending(olderThan = threshold, limit = limit)
                     }
 
@@ -266,8 +294,8 @@ internal class ScanRunner(
 
                 result.stop.toScanError()?.let { Result.Error(it) } ?: EmptySuccessResult
             } catch (e: Exception) {
-                println("[Scan] FATAL ERROR: ${e.message}")
-                e.printStackTrace()
+                AppLog.log("[Scan] FATAL ERROR: ${e.message}")
+                AppLog.log(e.stackTraceToString())
                 passActive = false
                 state.progress = state.progress.copy(isScanning = false)
                 Result.Error(ScanError.FailedToReadDatabase)
@@ -393,5 +421,8 @@ internal class ScanRunner(
 
     private companion object {
         val RESUMABLE_STATUSES = setOf("manifest", "running", "paused", "stopped")
+
+        /** Порог устаревания календаря для инкрементального обновления: 7 дней. */
+        const val STALE_CALENDAR_THRESHOLD_MS = 7L * 24 * 60 * 60 * 1000
     }
 }

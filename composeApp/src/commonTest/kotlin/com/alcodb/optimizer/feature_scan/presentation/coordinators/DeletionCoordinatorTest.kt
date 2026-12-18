@@ -8,6 +8,8 @@ import com.alcodb.optimizer.feature_scan.domain.models.DeleteAllResult
 import com.alcodb.optimizer.feature_scan.domain.models.InactiveUser
 import com.alcodb.optimizer.feature_scan.domain.repository.UserDeletionRepository
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -141,6 +143,11 @@ class DeletionCoordinatorTest {
             exportedUsers = users
             return Result.Success("backups/failed_users.csv")
         }
+
+        override fun getDeletionLog(): Flow<List<String>> = flowOf(emptyList())
+        override suspend fun pauseDeletion(): EmptyResult<Error> = EmptySuccessResult
+        override suspend fun resumeDeletion(): EmptyResult<Error> = EmptySuccessResult
+        override suspend fun stopDeletion(): EmptyResult<Error> = EmptySuccessResult
     }
 
     private companion object {

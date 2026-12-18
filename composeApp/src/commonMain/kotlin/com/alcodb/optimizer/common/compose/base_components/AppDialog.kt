@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +50,7 @@ fun AppDialog(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     maxWidth: Dp = NarrowDialogMaxWidth,
+    fillMaxHeight: Boolean = false,
     confirmText: String? = null,
     cancelText: String? = null,
     onConfirm: (() -> Unit)? = null,
@@ -78,7 +80,7 @@ fun AppDialog(
                 modifier = modifier
                     .widthIn(max = maxWidth)
                     .fillMaxWidth()
-                    .heightIn(max = maxHeight),
+                    .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier.heightIn(max = maxHeight)),
                 shape = MaterialTheme.shapes.large,
                 color = cardBackgroundColor(),
             ) {
@@ -91,7 +93,7 @@ fun AppDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
+                            .weight(1f, fill = fillMaxHeight)
                             .padding(resolvedBodyPadding),
                         content = content,
                     )

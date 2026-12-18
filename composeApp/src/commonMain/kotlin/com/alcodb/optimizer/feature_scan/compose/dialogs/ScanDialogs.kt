@@ -13,7 +13,6 @@ import alcodboptimizer.composeapp.generated.resources.actualize_searching
 import alcodboptimizer.composeapp.generated.resources.actualize_title
 import alcodboptimizer.composeapp.generated.resources.auth_check_description
 import alcodboptimizer.composeapp.generated.resources.auth_check_hint
-import alcodboptimizer.composeapp.generated.resources.auth_check_no_orphans
 import alcodboptimizer.composeapp.generated.resources.auth_check_orphan_count
 import alcodboptimizer.composeapp.generated.resources.auth_check_remove_all
 import alcodboptimizer.composeapp.generated.resources.auth_check_remove_all_confirm_message
@@ -22,9 +21,14 @@ import alcodboptimizer.composeapp.generated.resources.auth_check_remove_single
 import alcodboptimizer.composeapp.generated.resources.auth_check_searching
 import alcodboptimizer.composeapp.generated.resources.auth_check_title
 import alcodboptimizer.composeapp.generated.resources.cancel
+import alcodboptimizer.composeapp.generated.resources.loading
+import alcodboptimizer.composeapp.generated.resources.no_inactive_users
 import alcodboptimizer.composeapp.generated.resources.close
 import alcodboptimizer.composeapp.generated.resources.delete
 import alcodboptimizer.composeapp.generated.resources.delete_all
+import alcodboptimizer.composeapp.generated.resources.delete_selected
+import alcodboptimizer.composeapp.generated.resources.filter_registered
+import alcodboptimizer.composeapp.generated.resources.inactive_users_count
 import alcodboptimizer.composeapp.generated.resources.delete_all_message
 import alcodboptimizer.composeapp.generated.resources.delete_all_title
 import alcodboptimizer.composeapp.generated.resources.delete_failed_export
@@ -45,13 +49,22 @@ import alcodboptimizer.composeapp.generated.resources.restore_title
 import alcodboptimizer.composeapp.generated.resources.value_not_available
 import alcodboptimizer.composeapp.generated.resources.value_unknown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.MaterialTheme
@@ -59,10 +72,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.alcodb.optimizer.common.compose.base_components.AppCard
+import com.alcodb.optimizer.common.compose.base_components.AppFilterChip
 import com.alcodb.optimizer.common.compose.base_components.AppConfirmDialog
 import com.alcodb.optimizer.common.compose.base_components.AppDialog
 import com.alcodb.optimizer.common.compose.base_components.AppIconButton
@@ -70,10 +86,13 @@ import com.alcodb.optimizer.common.compose.base_components.AppLoadingRow
 import com.alcodb.optimizer.common.compose.base_components.AppOutlinedButton
 import com.alcodb.optimizer.common.compose.base_components.AppTextField
 import com.alcodb.optimizer.common.compose.components.AppEmptyStateText
+import com.alcodb.optimizer.common.compose.theme.CardGridMinColumnWidth
 import com.alcodb.optimizer.common.compose.theme.WideDialogMaxWidth
 import com.alcodb.optimizer.common.compose.theme.spacing
+import com.alcodb.optimizer.common.compose.utils.mouseWheelScroll
 import com.alcodb.optimizer.common.compose.utils.rememberCopyTextToClipboard
 import com.alcodb.optimizer.feature_scan.compose.components.LostDataSearchDialog
+import com.alcodb.optimizer.feature_scan.compose.components.UserListItem
 import com.alcodb.optimizer.feature_scan.compose.components.UserDetailCard
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
@@ -471,12 +490,7 @@ internal fun AuthOrphanDialog(
                 onValueChange = { onEvent(ScanScreenEvent.OnAuthCheckFilterChanged(it)) },
                 label = stringResource(Res.string.auth_check_hint),
             )
-            if (filtered.isEmpty()) {
-                AppEmptyStateText(
-                    text = stringResource(Res.string.auth_check_no_orphans),
-                    modifier = Modifier.padding(vertical = spacing.lg),
-                )
-            } else {
+            if (filtered.isNotEmpty()) {
                 val copyTextToClipboard = rememberCopyTextToClipboard()
                 LazyColumn(
                     modifier = Modifier
@@ -545,4 +559,95 @@ internal fun AuthCheckDeleteAllConfirmDialog(
         onConfirm = { onEvent(ScanScreenEvent.OnAuthCheckDeleteAllConfirm) },
         onDismissRequest = { onEvent(ScanScreenEvent.OnAuthCheckDeleteAllDismiss) },
     )
+}
+
+@Composable
+internal fun DeleteSelectedDialog(
+    state: ScanScreenState,
+    onEvent: (ScanScreenEvent) -> Unit,
+) {
+    if (!state.isDeleteSelectedDialogVisible) return
+    val spacing = MaterialTheme.spacing
+    val filteredUsers = if (state.showOnlyRegistered) {
+        state.inactiveUsers.filter { it.id.contains("@") }
+    } else {
+        state.inactiveUsers
+    }
+    val gridState = rememberLazyStaggeredGridState()
+    val filterRowItemHeight = 40.dp
+
+    AppDialog(
+        title = stringResource(Res.string.delete_selected),
+        onDismissRequest = { onEvent(ScanScreenEvent.OnDeleteSelectedDismiss) },
+        maxWidth = Dp.Infinity,
+        fillMaxHeight = true,
+        cancelText = stringResource(Res.string.close),
+        onCancel = { onEvent(ScanScreenEvent.OnDeleteSelectedDismiss) },
+        bodyPadding = PaddingValues(0.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            FlowRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.lg, vertical = spacing.md),
+                horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterVertically),
+            ) {
+                Box(
+                    modifier = Modifier.height(filterRowItemHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.inactive_users_count, state.inactiveUsers.size),
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Box(
+                    modifier = Modifier.height(filterRowItemHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppFilterChip(
+                        selected = state.showOnlyRegistered,
+                        onClick = { onEvent(ScanScreenEvent.OnToggleRegisteredOnly) },
+                        label = stringResource(Res.string.filter_registered),
+                    )
+                }
+            }
+            if (state.isScanning) {
+                AppLoadingRow(text = stringResource(Res.string.loading))
+            } else if (filteredUsers.isEmpty()) {
+                AppEmptyStateText(
+                    text = stringResource(Res.string.no_inactive_users),
+                    modifier = Modifier.padding(vertical = spacing.lg, horizontal = spacing.lg),
+                )
+            } else {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Adaptive(minSize = CardGridMinColumnWidth),
+                    state = gridState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .mouseWheelScroll(gridState),
+                    contentPadding = PaddingValues(horizontal = spacing.lg, vertical = spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.lg),
+                    verticalItemSpacing = spacing.lg,
+                ) {
+                    items(filteredUsers, key = { it.id }) { user ->
+                        UserListItem(
+                            user = user,
+                            onClick = { onEvent(ScanScreenEvent.OnUserClick(user)) },
+                            onDelete = {
+                                onEvent(ScanScreenEvent.OnUserClick(user))
+                                onEvent(ScanScreenEvent.OnDeleteSingleUserClick)
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

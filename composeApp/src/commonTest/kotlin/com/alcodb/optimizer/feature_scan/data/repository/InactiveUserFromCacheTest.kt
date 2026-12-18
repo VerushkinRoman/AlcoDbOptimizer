@@ -19,7 +19,7 @@ class InactiveUserFromCacheTest {
     fun anonymousBeyondThresholdIsInactive() = runTest {
         val cache = TestScanCache().apply {
             logical += LogicalUser("anon", "anon", null, true, false, true)
-            days += day("anon", today - 200, "beer")
+            days += day("anon", today - 400, "beer")
         }
 
         val users = InactiveUserReader(cache, InactiveUserDetector()).read()
@@ -72,7 +72,7 @@ class InactiveUserFromCacheTest {
             logical += LogicalUser("anon", "anon", null, true, false, true)
             // Новая схема (приоритет 2) старше legacy (приоритет 0) по дате,
             // но при конфликте ключа дня должна выбираться именно она.
-            days += day("anon", today - 200, "Full", priority = 2, key = "same")
+            days += day("anon", today - 400, "Full", priority = 2, key = "same")
             days += day("anon", today - 100, "Full", priority = 0, key = "same")
         }
 
@@ -80,7 +80,7 @@ class InactiveUserFromCacheTest {
 
         assertTrue(users is Result.Success)
         assertEquals(1, users.data.size)
-        assertEquals(today - 200, users.data.single().lastDrinkDate)
+        assertEquals(today - 400, users.data.single().lastDrinkDate)
     }
 
     private fun day(

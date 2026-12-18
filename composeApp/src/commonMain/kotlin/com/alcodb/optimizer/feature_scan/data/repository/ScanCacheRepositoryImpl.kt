@@ -163,6 +163,9 @@ internal class ScanCacheRepositoryImpl(
 
     override suspend fun allObjectPaths(): Result<List<String>, Error> = dataSource.allObjectPaths()
 
+    override suspend fun deleteObjects(paths: List<String>): EmptyResult<Error> =
+        dataSource.deleteObjects(paths)
+
     override suspend fun purgePhantomObjects(): Result<Int, Error> {
         val paths = when (val result = dataSource.allObjectPaths()) {
             is Result.Error -> return result
@@ -193,6 +196,9 @@ internal class ScanCacheRepositoryImpl(
 
     override suspend fun markAllCalendarsPending(): EmptyResult<Error> =
         dataSource.markAllCalendarsPending()
+
+    override suspend fun markAllDocumentsPending(): EmptyResult<Error> =
+        dataSource.markAllDocumentsPending()
 
     override suspend fun counts(): Result<CacheCounts, Error> = dataSource.counts()
 

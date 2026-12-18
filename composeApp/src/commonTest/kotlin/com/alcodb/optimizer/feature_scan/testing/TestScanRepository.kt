@@ -74,6 +74,11 @@ internal class TestScanRepository : ScanRepository {
     override suspend fun exportFailedUsers(users: List<InactiveUser>): Result<String, Error> =
         Result.Success("")
 
+    override fun getDeletionLog(): Flow<List<String>> = flowOf(emptyList())
+    override suspend fun pauseDeletion(): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun resumeDeletion(): EmptyResult<Error> = EmptySuccessResult
+    override suspend fun stopDeletion(): EmptyResult<Error> = EmptySuccessResult
+
     override suspend fun getBackupEntries(): Result<List<BackupEntry>, Error> =
         Result.Success(emptyList())
 
@@ -92,6 +97,8 @@ internal class TestScanRepository : ScanRepository {
         Result.Success(emptyList())
 
     override suspend fun deleteAuthUserByEmail(email: String): EmptyResult<Error> = EmptySuccessResult
+
+    override suspend fun deleteAuthUserByIdentifier(id: String): EmptyResult<Error> = EmptySuccessResult
 
     override suspend fun searchLostData(
         criteria: LostDataSearchCriteria,

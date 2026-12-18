@@ -8,35 +8,28 @@ import alcodboptimizer.composeapp.generated.resources.lost_search_approx
 import alcodboptimizer.composeapp.generated.resources.lost_search_close
 import alcodboptimizer.composeapp.generated.resources.lost_search_collection_filter
 import alcodboptimizer.composeapp.generated.resources.lost_search_collection_filter_hint
-import alcodboptimizer.composeapp.generated.resources.lost_search_counts
 import alcodboptimizer.composeapp.generated.resources.lost_search_days
 import alcodboptimizer.composeapp.generated.resources.lost_search_days_tolerance
 import alcodboptimizer.composeapp.generated.resources.lost_search_end
 import alcodboptimizer.composeapp.generated.resources.lost_search_exact
-import alcodboptimizer.composeapp.generated.resources.lost_search_found
 import alcodboptimizer.composeapp.generated.resources.lost_search_half
-import alcodboptimizer.composeapp.generated.resources.lost_search_limit
 import alcodboptimizer.composeapp.generated.resources.lost_search_many
 import alcodboptimizer.composeapp.generated.resources.lost_search_months
 import alcodboptimizer.composeapp.generated.resources.lost_search_months_description
 import alcodboptimizer.composeapp.generated.resources.lost_search_months_hint
 import alcodboptimizer.composeapp.generated.resources.lost_search_months_title
-import alcodboptimizer.composeapp.generated.resources.lost_search_no_results
 import alcodboptimizer.composeapp.generated.resources.lost_search_ok
 import alcodboptimizer.composeapp.generated.resources.lost_search_peak_max_days
 import alcodboptimizer.composeapp.generated.resources.lost_search_peak_min_days
 import alcodboptimizer.composeapp.generated.resources.lost_search_peak_min_streak
 import alcodboptimizer.composeapp.generated.resources.lost_search_peak_pick
-import alcodboptimizer.composeapp.generated.resources.lost_search_peak_result
 import alcodboptimizer.composeapp.generated.resources.lost_search_peak_title
 import alcodboptimizer.composeapp.generated.resources.lost_search_pick_date
-import alcodboptimizer.composeapp.generated.resources.lost_search_progress
 import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_from
 import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_max
 import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_title
 import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_to
 import alcodboptimizer.composeapp.generated.resources.lost_search_quiet_toggle
-import alcodboptimizer.composeapp.generated.resources.lost_search_range
 import alcodboptimizer.composeapp.generated.resources.lost_search_remove_date
 import alcodboptimizer.composeapp.generated.resources.lost_search_run
 import alcodboptimizer.composeapp.generated.resources.lost_search_running
@@ -78,7 +71,6 @@ import com.alcodb.optimizer.common.compose.theme.WideDialogMaxWidth
 import com.alcodb.optimizer.common.compose.theme.spacing
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDay
 import com.alcodb.optimizer.feature_scan.domain.models.ExpectedDrinkType
-import com.alcodb.optimizer.feature_scan.domain.models.FoundCollection
 import com.alcodb.optimizer.feature_scan.presentation.models.LostSearchDateTarget
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenEvent
 import com.alcodb.optimizer.feature_scan.presentation.models.ScanScreenState
@@ -189,49 +181,7 @@ internal fun LostDataSearchDialog(
             if (state.isLostSearchRunning) {
                 item { AppLoadingRow(text = stringResource(Res.string.lost_search_running)) }
             }
-            if (state.lostSearchHasRun) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
-                        Text(
-                            text = stringResource(
-                                Res.string.lost_search_found,
-                                state.lostSearchResults.size,
-                            ),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Text(
-                            text = stringResource(
-                                Res.string.lost_search_progress,
-                                state.lostSearchChecked,
-                                state.lostSearchTotal,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        if (state.lostSearchStoppedByLimit) {
-                            Text(
-                                text = stringResource(Res.string.lost_search_limit),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                }
-                if (state.lostSearchResults.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(Res.string.lost_search_no_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    items(state.lostSearchResults, key = { it.id }) { collection ->
-                        FoundCollectionCard(collection)
-                    }
-                }
-            }
+
         }
     }
 
@@ -507,53 +457,6 @@ private fun ExpectedDayRow(
                     selected = day.drinkType == ExpectedDrinkType.Half,
                     onClick = { onDrinkTypeChanged(ExpectedDrinkType.Half) },
                     label = stringResource(Res.string.lost_search_half),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FoundCollectionCard(collection: FoundCollection) {
-    val spacing = MaterialTheme.spacing
-    AppCard(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        ) {
-            Text(
-                text = collection.id,
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.Bold,
-            )
-            if (collection.firstDate != null && collection.lastDate != null) {
-                Text(
-                    text = stringResource(
-                        Res.string.lost_search_range,
-                        formatDate(collection.firstDate),
-                        formatDate(collection.lastDate),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Text(
-                text = stringResource(
-                    Res.string.lost_search_counts,
-                    collection.totalDays,
-                    collection.drinkDays,
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (collection.peakDrinkDays > 0) {
-                Text(
-                    text = stringResource(
-                        Res.string.lost_search_peak_result,
-                        collection.peakDrinkDays,
-                        collection.maxConsecutiveDays,
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }

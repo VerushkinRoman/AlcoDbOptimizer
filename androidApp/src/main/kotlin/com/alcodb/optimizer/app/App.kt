@@ -9,10 +9,15 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        val databaseFile = getDatabasePath("optimizer.db")
+        val backupDir = java.io.File(filesDir, "backups").apply { mkdirs() }
         PlatformSDK.init(
             PlatformConfiguration(
                 isDebug = false,
                 firebaseConfigPath = resolveFirebaseConfig(),
+                databasePath = databaseFile.absolutePath,
+                databaseBackupDir = backupDir.absolutePath,
+            isDesktop = false,
             ),
             createDatabaseDriver(this),
         )

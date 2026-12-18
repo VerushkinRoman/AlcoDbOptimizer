@@ -6,6 +6,7 @@ enum class ScanError : Error {
     FirebaseNotInitialized,
     FailedToReadDatabase,
     FailedToDeleteUser,
+    UserNoLongerOrphaned,
     FailedToLoadProgress,
     FailedToSaveProgress,
     DailyLimitReached,
@@ -16,4 +17,7 @@ enum class ScanError : Error {
     ScanPaused,
     NoDataAvailable,
     FailedToExportUsers,
+    FailedToBackupDatabase,
+    FailedToRestoreDatabase,
+    FailedToSyncRestoredDatabase,
 }

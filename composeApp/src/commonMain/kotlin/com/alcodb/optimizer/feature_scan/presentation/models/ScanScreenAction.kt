@@ -15,6 +15,7 @@ sealed interface ScanScreenAction {
         val total: Int,
         val failed: Int,
     ) : ScanScreenAction
+    data object ShowDeletionStopped : ScanScreenAction
     data class ShowUserDeleted(val userId: String) : ScanScreenAction
     data object FirebaseInitFailed : ScanScreenAction
     data object FirebaseNotInitialized : ScanScreenAction
@@ -22,6 +23,9 @@ sealed interface ScanScreenAction {
     data class ShowRestoreComplete(val userId: String) : ScanScreenAction
     data class ShowRestoreUidUnknown(val userId: String) : ScanScreenAction
     data object ShowCacheResetDone : ScanScreenAction
+    data class ShowManualBackupCreated(val recordCount: Int) : ScanScreenAction
+    data object ShowDatabaseRestored : ScanScreenAction
+    data object ShowDatabaseBackupSaved : ScanScreenAction
     data class ShowActualizeComplete(val removedCount: Int) : ScanScreenAction
     data class ShowAuthCheckComplete(val removedCount: Int) : ScanScreenAction
 }
